@@ -2,7 +2,7 @@ import { test } from 'uvu';
 import * as assert from 'uvu/assert';
 import { generatePrechac, prechacToString, prechacToPassist } from '../src/lib/prechac.mjs';
 import Siteswap from '../src/lib/siteswap.mjs';
-import LayeredSiteswap from '../src/lib/layeredsiteswap.mjs';
+import LayeredSiteswap, { parseLayerHands } from '../src/lib/layeredsiteswap.mjs';
 
 function gen(params) {
 	return Array.from(generatePrechac(params)).filter(x => x !== undefined);
@@ -59,6 +59,36 @@ test('passes bounds are respected', () => {
 	for (const r of gen({ nJugglers: 2, nObjects: 6, period: 3, maxThrow: 4, passesMin: 2, passesMax: 2 }))
 		assert.is(r.throws.filter(t => t.index).length, 2, r.prechac);
 	assert.is(gen({ nJugglers: 2, nObjects: 7, period: 2, maxThrow: 4, passesMin: 0, passesMax: 0 }).length, 0);
+});
+
+test('interleaved layers: period six with four jugglers', () => {
+	// jugglers pair up on half beats: two layers with interleaved hands
+	// and heights in the n-handed reading (local heights doubled)
+	const result = gen({ nJugglers: 4, nObjects: 14, period: 6, maxThrow: 4, passesMin: 1 });
+	assert.ok(result.length > 0);
+	for (const r of result) {
+		assert.ok(r.passist !== null, r.prechac + ' linked');
+		assert.equal(r.hands, ['Ar Br Al Bl', 'Cr Dr Cl Dl'], r.prechac + ' hands');
+		const parsed = parseLayerHands(r.hands, 2, 4);
+		assert.is(parsed.valid, true, r.prechac + ' hands valid');
+		assert.equal(parsed.units, [2, 2], r.prechac + ' units');
+		const ls = new LayeredSiteswap(r.passist, parsed.units);
+		assert.is(ls.isValid(), true, r.prechac + ' -> ' + r.passist);
+		assert.is(ls.nProps, 14, r.prechac + ' props');
+	}
+});
+
+test('n-handed units: interleaved hands read heights per juggler', () => {
+	// four jugglers running independent cascades on a half-beat grid:
+	// every local 3 is written as a 6
+	const parsed = parseLayerHands(['Ar Br Al Bl', 'Cr Dr Cl Dl'], 2, 4);
+	assert.equal(parsed.units, [2, 2]);
+	const ls = new LayeredSiteswap(['66', '66'], parsed.units);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 12); // four jugglers, three each
+
+	// uneven juggler split is rejected
+	assert.is(parseLayerHands(['Ar Br Al', 'Bl'], 2, 2).valid, false);
 });
 
 test.run();

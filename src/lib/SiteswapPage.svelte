@@ -215,9 +215,8 @@ $:	{
 				limbs = parsedHands.limbs;
 				handsValid = parsedHands.valid;
 
-				// heights are local to each layer's hand rotation
-				const rotations = parsedHands.layerLimbs.map(rotation => rotation.length || 1);
-				layered = new LayeredSiteswap(strippedLayers, rotations).shift(siteswapShift);
+				// heights are read per juggler (hands per juggler in the rotation)
+				layered = new LayeredSiteswap(strippedLayers, parsedHands.units).shift(siteswapShift);
 
 				siteswapValid = layered.isValid();
 				displayString = layered.prettyString();

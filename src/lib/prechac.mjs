@@ -43,7 +43,11 @@ function prechacToString(throws, nJugglers)
  * - integer juggler spacing (period divisible by jugglers): layered
  *   siteswap, one juggler per layer, shifted by period/nJugglers
  * - period coprime with jugglers: global vanilla siteswap
- * returns the siteswap path string (dotted for layers) or null
+ * - otherwise: layers of interleaved jugglers on a finer beat grid, with
+ *   heights in the n-handed siteswap reading (local height times the
+ *   jugglers sharing a layer), e.g. period 6 with four jugglers becomes
+ *   two layers with hands 'Ar Br Al Bl' / 'Cr Dr Cl Dl'
+ * returns { siteswap, hands } (hands null when the defaults fit) or null
  */
 function prechacToPassist(throws, nJugglers)
 {
@@ -51,7 +55,7 @@ function prechacToPassist(throws, nJugglers)
 	if (nJugglers == 1 || period % nJugglers == 0) {
 		const nLayers = nJugglers;
 		if (nLayers == 1)
-			return throws.every(t => t.num <= 35) ? Siteswap.heightsToString(throws.map(t => t.num)) : null;
+			return throws.every(t => t.num <= 35) ? { siteswap: Siteswap.heightsToString(throws.map(t => t.num)), hands: null } : null;
 		const shift = period / nJugglers;
 		const grid = Array.from({ length: nLayers }, () => new Array(period));
 		for (let k = 0; k < nLayers; k++) {
@@ -65,7 +69,7 @@ function prechacToPassist(throws, nJugglers)
 				grid[k][(i + k * shift) % period] = height + marker;
 			}
 		}
-		return grid.map(tokens => tokens.join('')).join('.');
+		return { siteswap: grid.map(tokens => tokens.join('')).join('.'), hands: null };
 	}
 	if (gcd(period, nJugglers) == 1) {
 		const global = new Array(period);
@@ -74,9 +78,48 @@ function prechacToPassist(throws, nJugglers)
 				return null;
 			global[(nJugglers * i) % period] = throws[i].num;
 		}
-		return Siteswap.heightsToString(global);
+		return { siteswap: Siteswap.heightsToString(global), hands: null };
 	}
-	return null;
+
+	// interleaved layers: jugglers are spaced period/n beats apart, which
+	// splits them into phase groups on a grid of 1/q local beats
+	const g = gcd(period, nJugglers);   // layers
+	const q = nJugglers / g;            // jugglers interleaved per layer
+	const gridPeriod = period * q;
+	const grid = Array.from({ length: g }, () => new Array(gridPeriod));
+
+	const delay = j => j * period / g;  // juggler j's delay in grid beats
+	for (let j = 0; j < nJugglers; j++) {
+		const layer = Math.floor(j / q);
+		for (let i = 0; i < period; i++) {
+			const t = throws[i];
+			const height = t.num * q / nJugglers; // n-handed reading
+			if (!Number.isInteger(height) || height > 9)
+				return null;
+			const catcher = (j + t.index) % nJugglers;
+			const targetLayer = Math.floor(catcher / q);
+			const marker = targetLayer == layer ? '' : LAYER_CHARS[targetLayer];
+			grid[layer][(delay(j) + i * q) % gridPeriod] = height + marker;
+		}
+	}
+
+	// hand rotations: within a layer its jugglers take turns, alternating
+	// their own hands; each juggler's first slot in the rotation is right
+	const hands = [];
+	for (let layer = 0; layer < g; layer++) {
+		const rotation = [];
+		for (let t = 0; t < 2 * q; t++) {
+			const j = [...Array(q).keys()].map(r => layer * q + r)
+				.find(j => (((t - delay(j)) % q) + q) % q == 0);
+			if (j === undefined)
+				return null;
+			const firstSlot = ((delay(j) % q) + q) % q;
+			rotation.push(String.fromCharCode(65 + j) + (t == firstSlot ? 'r' : 'l'));
+		}
+		hands.push(rotation.join(' '));
+	}
+
+	return { siteswap: grid.map(tokens => tokens.join('')).join('.'), hands };
 }
 
 function patternKey(throws)
@@ -139,10 +182,12 @@ function* generatePrechac(params)
 		if (position == period) {
 			if (missing == 0 && passes >= passesMin && isCanonic(throws)) {
 				const cloned = throws.map(t => ({ ...t }));
+				const conversion = prechacToPassist(cloned, nJugglers);
 				yield {
 					throws: cloned,
 					prechac: prechacToString(cloned, nJugglers),
-					passist: prechacToPassist(cloned, nJugglers),
+					passist: conversion ? conversion.siteswap : null,
+					hands: conversion ? conversion.hands : null,
 				};
 			}
 			return;

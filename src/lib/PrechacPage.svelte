@@ -209,7 +209,9 @@
 			{#each list as s}
 				<li class="pure-menu-item pure-u-1 pure-u-sm-1-2 pure-u-md-1-4 pure-u-lg-1-6">
 					{#if s.passist}
-						<a class=pure-menu-link href="./siteswap/{s.passist}?jugglers={nJugglers}" title="siteswap {s.passist}"><span class=siteswap>{s.prechac}</span></a>
+						<a class=pure-menu-link
+							href="./siteswap/{s.passist}?jugglers={nJugglers}{s.hands ? '&hands=' + s.hands.map(h => h.replace(/ /g, '-')).join('.') : ''}"
+							title="siteswap {s.passist}"><span class=siteswap>{s.prechac}</span></a>
 					{:else}
 						<span class=nolink title="not representable in passist yet">{s.prechac}</span>
 					{/if}
