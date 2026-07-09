@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import { generatePrechac, prechacToString, prechacToPassist } from '../src/lib/prechac.mjs';
+import { generatePrechac, prechacToString, prechacToPassist, passistToPrechac, prechacUpDown, prechacSwapThrows } from '../src/lib/prechac.mjs';
 import Siteswap from '../src/lib/siteswap.mjs';
 import LayeredSiteswap, { parseLayerHands } from '../src/lib/layeredsiteswap.mjs';
 
@@ -89,6 +89,43 @@ test('n-handed units: interleaved hands read heights per juggler', () => {
 
 	// uneven juggler split is rejected
 	assert.is(parseLayerHands(['Ar Br Al', 'Bl'], 2, 2).valid, false);
+});
+
+test('passistToPrechac inverts prechacToPassist', () => {
+	for (const params of [
+		{ nJugglers: 4, nObjects: 14, period: 6, maxThrow: 4, passesMin: 1 },
+		{ nJugglers: 2, nObjects: 7, period: 2, maxThrow: 4, passesMin: 1 },
+	]) {
+		for (const r of gen(params).slice(0, 10)) {
+			const layers = r.passist.split('.');
+			const parsed = parseLayerHands(r.hands || [], layers.length, params.nJugglers);
+			const ls = new LayeredSiteswap(r.passist, parsed.units);
+			const recovered = passistToPrechac(ls, parsed.limbs, parsed.layerLimbs, params.nJugglers);
+			assert.ok(recovered !== null, r.prechac + ' recovered');
+			assert.equal(recovered, r.throws, r.prechac + ' round trip');
+		}
+	}
+
+	// simultaneous jugglers are not spaced the prechac way
+	const sim = new LayeredSiteswap('3p3.3p3', [2, 2]);
+	const parsed = parseLayerHands(['', ''], 2, 2);
+	assert.is(passistToPrechac(sim, parsed.limbs, parsed.layerLimbs, 2), null);
+});
+
+test('local prechac operations', () => {
+	// <4p 3 | 3 4p>: up on the 3 makes it a 4p2 = self one cycle later... 
+	const throws = [{ num: 8, index: 1 }, { num: 6, index: 0 }];
+	const up = prechacUpDown(throws, 2, 1, 1);
+	assert.equal(up, [{ num: 8, index: 1 }, { num: 8, index: 1 }]);
+	assert.is(prechacToPassist(up, 2).siteswap, '4p4p.4p4p');
+
+	const down = prechacUpDown(throws, 2, 0, -1);
+	assert.equal(down, [{ num: 6, index: 0 }, { num: 6, index: 0 }]);
+
+	const swapped = prechacSwapThrows(throws, 2, 0, 1);
+	assert.equal(swapped, [{ num: 8, index: 0 }, { num: 6, index: 1 }]);
+
+	assert.is(prechacSwapThrows(throws, 2, 0, 0), null);
 });
 
 test.run();

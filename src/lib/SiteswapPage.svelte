@@ -44,6 +44,7 @@
 	let sharebutton = browser === true && 'share' in navigator;
 	let showAnimationWidget = false;
 	let limbs = [];
+	let layerHandsParsed = null;
 	let title;
 
 	const propColors = [
@@ -142,6 +143,7 @@ $:	{
 			originalSiteswap = new Siteswap(strippedInput);
 			siteswap = originalSiteswap.shift(siteswapShift);
 			layered = null;
+			layerHandsParsed = null;
 
 			if (nJugglers > 0) {
 				const jugglers = buildJugglers(nJugglers, sideBySide);
@@ -212,6 +214,7 @@ $:	{
 				const jugglers = buildJugglers(nJugglers, sideBySide);
 
 				const parsedHands = parseLayerHands(handsInputs, siteswapInputs.length, nJugglers);
+				layerHandsParsed = parsedHands;
 				limbs = parsedHands.limbs;
 				handsValid = parsedHands.valid;
 
@@ -337,6 +340,8 @@ $:	{
 		<PatternModifiers
 			siteswap={isLayered ? null : siteswap}
 			layered={isLayered ? layered : null}
+			limbs={layerHandsParsed ? layerHandsParsed.limbs : null}
+			layerLimbs={layerHandsParsed ? layerHandsParsed.layerLimbs : null}
 			{nJugglers}
 			on:change={onModified}
 		/>

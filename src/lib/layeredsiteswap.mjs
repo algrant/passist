@@ -672,9 +672,14 @@ startConfigurations(limbs, layerLimbs)
 						desc = '<sub>' + desc + '</sub>';
 					}
 				}
+				// interleaved jugglers read their own local heights
+				const interleaved = rotation.length / this.units[k];
+				const localHeight = token.height / interleaved;
 				beatThrows.push({
 					height: token.height,
-					siteswap: LayeredSiteswap.tokenToString(token, k, this.nLayers),
+					siteswap: interleaved > 1
+						? String(Number.isInteger(localHeight) ? localHeight : Math.round(localHeight * 100) / 100)
+						: LayeredSiteswap.tokenToString(token, k, this.nLayers),
 					desc,
 				});
 			}

@@ -1,6 +1,7 @@
 <script>
 	import LayeredSiteswap from '$lib/layeredsiteswap.mjs';
 	import { LAYER_CHARS } from '$lib/layeredsiteswap.mjs';
+	import { passistToPrechac, prechacToPassist, prechacThrowString, prechacUpDown, prechacSwapThrows } from '$lib/prechac.mjs';
 	import { createEventDispatcher } from 'svelte';
 
 	// modifiers in the spirit of prechacthis (github.com/prechac/prechacthis):
@@ -12,6 +13,8 @@
 	export let siteswap = null; // vanilla Siteswap
 	export let layered = null;  // LayeredSiteswap
 	export let nJugglers = 1;
+	export let limbs = null;      // for the juggler-local reading of
+	export let layerLimbs = null; // layered patterns
 
 	const dispatch = createEventDispatcher();
 
@@ -30,6 +33,20 @@
 	let rows = [];
 	let symmetricShift = null;
 	let symmetricMode = false;
+	let prechacThrows = null;
+	let prechacMode = false;
+
+	// apply a local (all jugglers at once) edit and check it juggles
+	function applyLocal(next) {
+		if (!next)
+			return null;
+		const conversion = prechacToPassist(next, nJugglers);
+		if (!conversion)
+			return null;
+		const layerStrings = conversion.siteswap.split('.');
+		const check = new LayeredSiteswap(conversion.siteswap, new Array(layerStrings.length).fill(2));
+		return check.isValid() ? layerStrings : null;
+	}
 
 	$: {
 		const pattern = layered ? layered.toString() : (siteswap ? siteswap.toString() : '');
@@ -38,10 +55,23 @@
 			selected = null;
 		}
 
-		symmetricShift = layered ? layered.prechacShift() : null;
+		prechacThrows = layered && nJugglers > 1 ? passistToPrechac(layered, limbs, layerLimbs, nJugglers) : null;
+		prechacMode = prechacThrows !== null && !editLayers;
+		symmetricShift = layered && !prechacMode ? layered.prechacShift() : null;
 		symmetricMode = symmetricShift !== null && !editLayers;
 
-		if (layered && symmetricMode) {
+		if (layered && prechacMode) {
+			rows = [{
+				label: '',
+				cells: prechacThrows.map((t, i) => ({
+					layer: 0,
+					beat: i,
+					label: prechacThrowString(t, nJugglers),
+					up: applyLocal(prechacUpDown(prechacThrows, nJugglers, i, 1)) !== null,
+					down: applyLocal(prechacUpDown(prechacThrows, nJugglers, i, -1)) !== null,
+				})),
+			}];
+		} else if (layered && symmetricMode) {
 			rows = [{
 				label: '',
 				cells: layered.layers[0].map((token, i) => ({
@@ -85,9 +115,16 @@
 			dispatch('change', next.toString().split('.'));
 	}
 
+	function emitStrings(layerStrings) {
+		if (layerStrings)
+			dispatch('change', layerStrings);
+	}
+
 	function upDown(cell, direction) {
 		selected = null;
-		if (layered && symmetricMode)
+		if (layered && prechacMode)
+			emitStrings(applyLocal(prechacUpDown(prechacThrows, nJugglers, cell.beat, direction)));
+		else if (layered && symmetricMode)
 			emit(layered.prechacTransform(cell.beat, direction, symmetricShift));
 		else if (layered)
 			emit(layered.prechacThis(cell.layer, cell.beat, direction));
@@ -104,7 +141,9 @@
 		selected = null;
 		if (other.layer == cell.layer && other.beat == cell.beat)
 			return;
-		if (layered && symmetricMode)
+		if (layered && prechacMode)
+			emitStrings(applyLocal(prechacSwapThrows(prechacThrows, nJugglers, other.beat, cell.beat)));
+		else if (layered && symmetricMode)
 			emit(layered.prechacSwap(other.beat, cell.beat, symmetricShift));
 		else if (layered)
 			emit(layered.swapThrows(other.layer, other.beat, cell.layer, cell.beat));
@@ -137,13 +176,17 @@
 		{#if siteswap && nJugglers > 1}
 			&nbsp;·&nbsp; local view
 		{/if}
-		{#if symmetricMode}
+		{#if prechacMode}
+			&nbsp;·&nbsp; local view, all jugglers at once
+			<!-- svelte-ignore a11y-invalid-attribute -->
+			(<a href='javascript:;' on:click={e => { editLayers = true; }}>edit layers</a>)
+		{:else if symmetricMode}
 			&nbsp;·&nbsp; symmetric: all jugglers at once
 			<!-- svelte-ignore a11y-invalid-attribute -->
 			(<a href='javascript:;' on:click={e => { editLayers = true; }}>edit layers</a>)
-		{:else if symmetricShift !== null}
+		{:else if editLayers && layered}
 			<!-- svelte-ignore a11y-invalid-attribute -->
-			&nbsp;·&nbsp; (<a href='javascript:;' on:click={e => { editLayers = false; }}>edit symmetrically</a>)
+			&nbsp;·&nbsp; (<a href='javascript:;' on:click={e => { editLayers = false; }}>edit all jugglers</a>)
 		{/if}
 	</p>
 	{#each rows as row}

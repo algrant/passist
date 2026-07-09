@@ -1,7 +1,7 @@
 'use strict';
 
 import Siteswap from './siteswap.mjs';
-import { LAYER_CHARS } from './layeredsiteswap.mjs';
+import LayeredSiteswap, { LAYER_CHARS } from './layeredsiteswap.mjs';
 
 /*
  * port of the prechacthis generation engine
@@ -25,17 +25,20 @@ function gcd(a, b)
 }
 
 /**
- * "3.5p 3 3" - fractional heights are rounded to two decimals,
- * passes to jugglers further away get their index appended (p2, p3, ...)
+ * "3.5p" - fractional heights are rounded to two decimals, passes to
+ * jugglers further away get their index appended (p2, p3, ...)
  */
+function prechacThrowString(t, nJugglers)
+{
+	const height = t.num / nJugglers;
+	const shown = Number.isInteger(height) ? height : Math.round(height * 100) / 100;
+	const pass = t.index ? 'p' + (nJugglers > 2 && t.index != 1 ? t.index : '') : '';
+	return shown + pass;
+}
+
 function prechacToString(throws, nJugglers)
 {
-	return throws.map(t => {
-		const height = t.num / nJugglers;
-		const shown = Number.isInteger(height) ? height : Math.round(height * 100) / 100;
-		const pass = t.index ? 'p' + (nJugglers > 2 && t.index != 1 ? t.index : '') : '';
-		return shown + pass;
-	}).join(' ');
+	return throws.map(t => prechacThrowString(t, nJugglers)).join(' ');
 }
 
 /**
@@ -120,6 +123,121 @@ function prechacToPassist(throws, nJugglers)
 	}
 
 	return { siteswap: grid.map(tokens => tokens.join('')).join('.'), hands };
+}
+
+/**
+ * the inverse of prechacToPassist for layered patterns: recover the shared
+ * juggler-local sequence, or null if the pattern is not in the canonical
+ * prechac shape (every juggler the same sequence, period/n beats apart)
+ */
+function passistToPrechac(layered, limbs, layerLimbs, nJugglers)
+{
+	const gridPeriod = layered.period;
+	const nLayers = layered.nLayers;
+	if (!limbs || !layerLimbs || layerLimbs.length != nLayers || nJugglers < 2)
+		return null;
+	if (nJugglers % nLayers || gridPeriod % nJugglers)
+		return null;
+	const q = nJugglers / nLayers;       // jugglers interleaved per layer
+	if (gridPeriod % q)
+		return null;
+	const period = gridPeriod / q;       // local period
+	const spacing = gridPeriod / nJugglers;
+	for (let k = 0; k < nLayers; k++) {
+		if (!layerLimbs[k] || layerLimbs[k].length != layered.units[k] * q)
+			return null;
+	}
+
+	const jugglerAt = (layer, beat) => {
+		const rotation = layerLimbs[layer];
+		return limbs[rotation[((beat % rotation.length) + rotation.length) % rotation.length]].juggler;
+	};
+
+	let shared = null;
+	for (let j = 0; j < nJugglers; j++) {
+		const layer = Math.floor(j / q);
+		const local = [];
+		for (let i = 0; i < period; i++) {
+			const t = (j * spacing + i * q) % gridPeriod;
+			if (jugglerAt(layer, t) != j)
+				return null;
+			const token = layered.token(layer, t);
+			const num = token.height * nJugglers / q;
+			if (!Number.isInteger(num))
+				return null;
+			let index = 0;
+			if (token.height > 0) {
+				const targetLayer = token.target === null ? layer : token.target;
+				const landing = t + token.height * layered.units[layer] / 2;
+				const catcher = jugglerAt(targetLayer, landing);
+				index = ((catcher - j) % nJugglers + nJugglers) % nJugglers;
+			}
+			local.push({ num, index });
+		}
+		if (!shared)
+			shared = local;
+		else if (!local.every((t, i) => t.num == shared[i].num && t.index == shared[i].index))
+			return null;
+	}
+
+	// only trust interpretations that rebuild the very same pattern
+	// (e.g. jugglers starting simultaneously extract cleanly but are not
+	// spaced the prechac way)
+	const back = prechacToPassist(shared, nJugglers);
+	if (!back || back.siteswap.split('.').length != nLayers)
+		return null;
+	const rebuilt = new LayeredSiteswap(back.siteswap, layered.units);
+	for (let k = 0; k < nLayers; k++) {
+		for (let i = 0; i < gridPeriod; i++) {
+			const a = layered.token(k, i);
+			const b = rebuilt.token(k, i);
+			if (a.height != b.height || (a.target === null ? k : a.target) != (b.target === null ? k : b.target))
+				return null;
+		}
+	}
+	return shared;
+}
+
+/**
+ * the prechac transform on the shared local sequence: one local throw of
+ * every juggler goes up/down by period/n, passed one juggler further/back
+ * returns new throws or null
+ */
+function prechacUpDown(throws, nJugglers, position, direction)
+{
+	const t = throws[position];
+	const num = t.num + (direction < 0 ? -throws.length : throws.length);
+	const index = ((t.index + (direction < 0 ? -1 : 1)) % nJugglers + nJugglers) % nJugglers;
+	if (num < 0 || (index > 0 && num < nJugglers) || (num == 0 && index != 0))
+		return null;
+	const result = throws.map(x => ({ ...x }));
+	result[position] = { num, index };
+	return result;
+}
+
+/**
+ * exchange the landing sites of two local throws (of every juggler)
+ * returns new throws or null
+ */
+function prechacSwapThrows(throws, nJugglers, position1, position2)
+{
+	if (position1 == position2)
+		return null;
+	const diff = (position2 - position1) * nJugglers;
+	const num1 = throws[position2].num + diff;
+	const num2 = throws[position1].num - diff;
+	const index1 = throws[position2].index;
+	const index2 = throws[position1].index;
+	if (num1 < 0 || num2 < 0)
+		return null;
+	if ((index1 > 0 && num1 < nJugglers) || (index2 > 0 && num2 < nJugglers))
+		return null;
+	if ((num1 == 0 && index1 != 0) || (num2 == 0 && index2 != 0))
+		return null;
+	const result = throws.map(x => ({ ...x }));
+	result[position1] = { num: num1, index: index1 };
+	result[position2] = { num: num2, index: index2 };
+	return result;
 }
 
 function patternKey(throws)
@@ -249,6 +367,10 @@ function* generatePrechac(params)
 
 export {
 	generatePrechac,
+	prechacThrowString,
 	prechacToString,
 	prechacToPassist,
+	passistToPrechac,
+	prechacUpDown,
+	prechacSwapThrows,
 };
