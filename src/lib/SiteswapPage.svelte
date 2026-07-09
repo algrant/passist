@@ -5,6 +5,7 @@
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
 	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '$lib/layeredsiteswap.mjs';
+	import { feedSplitSync, feedSplit4hsw } from '$lib/feeds.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
 	import { siteswapNames} from '$lib/patterns.mjs';
@@ -45,6 +46,7 @@
 	let showAnimationWidget = false;
 	let limbs = [];
 	let layerHandsParsed = null;
+	let feedSplits = [];
 	let title;
 
 	const propColors = [
@@ -90,6 +92,12 @@
 	function onModified(e) {
 		siteswapShift = 0;
 		siteswapInputs = e.detail;
+	}
+	function applyFeedSplit(split) {
+		siteswapShift = 0;
+		nJugglers = split.nJugglers;
+		siteswapInputs = split.layers;
+		handsInputs = split.hands;
 	}
 	function onFullscreenChange(e) {
 		const url = getUrl({fullscreen: e.detail});
@@ -196,6 +204,18 @@ $:	{
 					handsInput: handsInputs[0],
 				});
 
+				feedSplits = [];
+				if (nJugglers == 2 && siteswapValid && !handsInputs[0]) {
+					const split = feedSplit4hsw(siteswap);
+					if (split)
+						feedSplits.push({
+							label: 'B into two feedees',
+							nJugglers: 3,
+							layers: split.layers,
+							hands: split.hands,
+						});
+				}
+
 			} else {
 				siteswapValid = false;
 			}
@@ -242,6 +262,25 @@ $:	{
 				startConfigurations = siteswapValid && parsedHands.layerLimbs.every(rotation => rotation.length)
 					? layered.startConfigurations(limbs, parsedHands.layerLimbs)
 					: null;
+
+				// one juggler per layer, no ghosts: any juggler can be split
+				// into a pair of feedees
+				feedSplits = [];
+				const perJuggler = siteswapValid && handsValid
+					&& parsedHands.layerLimbs.every((rotation, k) =>
+						rotation.length && rotation.every(limbId => limbId !== null && limbs[limbId].juggler == k));
+				if (perJuggler) {
+					for (let k = 0; k < siteswapInputs.length; k++) {
+						const split = feedSplitSync(layered, k);
+						if (split)
+							feedSplits.push({
+								label: jugglerName(k) + ' into two feedees',
+								nJugglers: nJugglers + 1,
+								layers: split,
+								hands: split.map(() => ''),
+							});
+					}
+				}
 			} else {
 				siteswapValid = false;
 			}
@@ -303,6 +342,8 @@ $:	{
 	label.pure-button { margin:0 }
 	td.space { padding-left:0.5em }
 	.animation-controls { display:flex; flex-flow:row wrap }
+	.feedsplits { margin:0 0 0.8em 0 }
+	.feedsplits button { font-size:0.85em; margin-right:0.5em }
 </style>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
@@ -348,6 +389,13 @@ $:	{
 			{nJugglers}
 			on:change={onModified}
 		/>
+		{#if feedSplits.length}
+			<p class=feedsplits>
+				{#each feedSplits as split}
+					<button class="pure-button" on:click={e => applyFeedSplit(split)}>feed: split {split.label}</button>
+				{/each}
+			</p>
+		{/if}
 	{/if}
 
 	{#if isLayered}

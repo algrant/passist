@@ -124,16 +124,16 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 				valid = false;
 			} else {
 				descs = [];
-				const seen = {};
 				for (const def of tokens) {
 					if (def == '_') {
 						descs.push(null); // ghost slot
 						continue;
 					}
 					const juggler = def.charCodeAt(0) - 65;
-					if (seen[def] || juggler >= nJugglers)
+					if (juggler >= nJugglers)
 						valid = false;
-					seen[def] = true;
+					// the same hand may appear several times: irregular
+					// schedules (ghost slots) revisit hands within a rotation
 					descs.push({
 						juggler,
 						type: { R: 'right', L: 'left' }[def[1]] + ' hand',
@@ -160,12 +160,13 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 	}));
 
 	// heights are read per juggler: every juggler must contribute the same
-	// number of hands to the rotation
+	// number of distinct hands to the rotation
 	const units = layerDescs.map(descs => {
 		const real = descs.filter(desc => desc);
 		if (!real.length)
 			return 1;
-		const unit = real.length / new Set(real.map(desc => desc.juggler)).size;
+		const distinctHands = new Set(real.map(desc => desc.juggler + '|' + desc.type)).size;
+		const unit = distinctHands / new Set(real.map(desc => desc.juggler)).size;
 		if (!Number.isInteger(unit))
 			valid = false;
 		return Number.isInteger(unit) ? unit : 1;
