@@ -373,7 +373,13 @@ constructor(p)
 
 	this.v1 = this.v0.clone().setY(this.v0.y + gravity * p.duration);
 
-	this.rotationSpeed = (this.catchAngle - this.throwAngle + this.nSpins * 2 * Math.PI) / this.duration;
+	// there are two ways to spin from the throw to the catch orientation:
+	// forwards (default) or backwards around the other side
+	const baseAngle = ((this.catchAngle - this.throwAngle) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+	this.sweepAngle = this.spinDirection < 0
+		? baseAngle - (this.nSpins + 1) * 2 * Math.PI
+		: baseAngle + this.nSpins * 2 * Math.PI;
+	this.rotationSpeed = this.sweepAngle / this.duration;
 }
 
 getPoint(t, optionalTarget)
@@ -395,7 +401,7 @@ getRotation(t, optionalTarget)
 	if (this.spinAxis && this.throwAngle && this.catchAngle)
 		return target.setFromAxisAngle(
 			this.spinAxis,
-			this.throwAngle + t * (this.catchAngle - this.throwAngle + this.nSpins * 2 * Math.PI)
+			this.throwAngle + t * this.sweepAngle
 		);
 	return undefined;
 }
@@ -911,6 +917,43 @@ updateScene(jif, options)
 			} else { // pass
 				t.axis = t.catchPos.clone().sub(t.throwPos).normalize().cross(up);
 				t.catchAngle = 2 * Math.PI;
+
+				const flatDirection = t.catchPos.clone().sub(t.throwPos).setY(0);
+				const sideAxis = this.jugglers[jugglerFrom].facing.cross(up);
+				const handSide = sideAxis.dot(t.throwPos.clone().sub(this.jugglers[jugglerFrom].position));
+				const throwSide = sideAxis.dot(flatDirection);
+				// anything below a local 3 is placed rather than tossed
+				// (e.g. a global 5 between two jugglers is a local 2.5)
+				if (soloHeight < 3 && flatDirection.length() < 1.2) {
+					// short pass between adjacent hands (jugglers side by
+					// side): machine style - the dwell carries the prop above
+					// the catching hand, turning it flat along the juggler
+					// line with the handle towards the catcher, then it drops
+					// without any rotation
+					// (same spin axis for both directions, so back-and-forth
+					// drops flip the handle around during the carry)
+					t.axis = this.jugglers[jugglerFrom].facing;
+					t.throwAngle = (throwSide < 0 ? 0.5 : 1.5) * Math.PI;
+					t.catchAngle = t.throwAngle;
+					t.throwPos = t.catchPos.clone().add(v3(0, 0.35, 0));
+					t.spins = 0;
+					t.flatDrop = true; // keeps the orientation through the catch
+					const dropTime = Math.min(0.35 * this.beatsPerSecond, t.duration - t.dwell);
+					t.dwell = t.duration - dropTime;
+				} else if (Math.abs(throwSide) > 0.7 * flatDirection.length() && handSide * throwSide < 0) {
+					// outside hand passing inwards (jugglers side by side):
+					// release over the top like a reverse cascade, the club
+					// horizontal with the body away from both jugglers and
+					// the handle towards them
+					// (unit axis - the generic pass axis shrinks with steep
+					// flight directions which tilts the release orientation)
+					t.throwPos = this.catchPositions[t.from];
+					t.axis = flatDirection.clone().normalize().cross(up);
+					t.throwAngle = 0.5 * Math.PI;
+					if (!('spinDirection' in t))
+						t.spinDirection = -1; // reverse spin
+
+				}
 			}
 			t.throwCurve = new ThrowCurve({
 				throwPos: t.throwPos,
@@ -923,7 +966,9 @@ updateScene(jif, options)
 				spinAxis: t.axis,
 				throwAngle: t.throwAngle,
 				catchAngle: t.catchAngle,
+				spinDirection: t.spinDirection,
 				isSelf:   jugglerFrom == jugglerTo,
+				flatDrop: t.flatDrop,
 			});
 			propThrows[t.prop].push(t.throwCurve);
 
@@ -962,7 +1007,7 @@ updateScene(jif, options)
 					start: start,
 					duration: dwellDuration,
 					hand: curve.from,
-					catchAxis: last.spinAxis.clone().multiplyScalar(last.isSelf ? 1 : -1),
+					catchAxis: last.spinAxis.clone().multiplyScalar(last.isSelf || last.flatDrop ? 1 : -1),
 					catchAngle: last.catchAngle,
 					catchRotationSpeed: -last.rotationSpeed,
 					throwAxis: curve.spinAxis,

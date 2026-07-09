@@ -5,18 +5,18 @@
 	import { goto } from '$app/navigation';
 
 	export let data;
-	let siteswapInput, nJugglers, handsInput, fullscreen;
-	({ siteswapInput, nJugglers, handsInput, fullscreen } = data);
+	let siteswapInputs, nJugglers, handsInputs, fullscreen;
+	({ siteswapInputs, nJugglers, handsInputs, fullscreen } = data);
 
-	$:  useLocalStorage && siteswapInput && localStorage.setItem("siteswap", siteswapInput);
+	$:  useLocalStorage && siteswapInputs.some(s => s) && localStorage.setItem("siteswap", siteswapInputs.join('.'));
 	$:  useLocalStorage && nJugglers && localStorage.setItem("nJugglers", nJugglers);
 
 	$: {
 		if (browser === true && window && location) {
 			const url = siteswapUrl({
-				siteswapInput,
+				siteswapInput: siteswapInputs,
 				nJugglers,
-				handsInput,
+				handsInput: handsInputs,
 				fullscreen,
 			});
 			if (location.pathname + location.search != url) {
@@ -26,4 +26,4 @@
 	}
 </script>
 
-<SiteswapPage bind:siteswapInput bind:nJugglers bind:handsInput bind:fullscreen />
+<SiteswapPage bind:siteswapInputs bind:nJugglers bind:handsInputs bind:fullscreen />

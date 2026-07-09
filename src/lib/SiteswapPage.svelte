@@ -3,6 +3,7 @@
 	import CausalDiagramWidget from '$lib/CausalDiagramWidget.svelte';
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
+	import LayeredSiteswap, { parseLayerHands } from '$lib/layeredsiteswap.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
 	import { siteswapNames} from '$lib/patterns.mjs';
@@ -10,13 +11,16 @@
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 
-	export let siteswapInput = "45678";
+	export let siteswapInputs = ["45678"];
 	export let nJugglers = defaults.nJugglers;
-	export let handsInput = '';
+	export let handsInputs = [''];
 	export let fullscreen = false;
 
 	let siteswapShift = 0;
 	let siteswap, strippedInput, originalSiteswap;
+	let layered;
+	let isLayered = false;
+	let displayString = '';
 	let siteswapValid = false;
 	let handsValid = false;
 	let period;
@@ -33,6 +37,7 @@
 	let jugglingSpeed = defaults.jugglingSpeed;
 	let animationSpeed = defaults.animationSpeed;
 	let showOrbits = false;
+	let sideBySide = false;
 	let windowWidth;
 	let windowHeight;
 	let sharebutton = browser === true && 'share' in navigator;
@@ -57,11 +62,13 @@
 		if (useLocalStorage) {
 			propType = localStorage.getItem("propType") || defaults.propType;
 			animationSpeed = localStorage.getItem("animationSpeed") || defaults.animationSpeed;
+			sideBySide = localStorage.getItem("sideBySide") == "true";
 		}
 	}
 	$: useLocalStorage && localStorage.setItem("showAnimationWidget", showAnimationWidget ? "true" : "false");
 	$: useLocalStorage && localStorage.setItem("propType", propType);
 	$: useLocalStorage && localStorage.setItem("animationSpeed", animationSpeed);
+	$: useLocalStorage && localStorage.setItem("sideBySide", sideBySide ? "true" : "false");
 
 	function shiftLeft() {
 		siteswapShift = (siteswapShift + 1) % period;
@@ -71,9 +78,9 @@
 	}
 	function getUrl(p = {}) {
 		p = Object.assign({
-			siteswapInput: siteswapInput,
+			siteswapInput: siteswapInputs,
 			nJugglers: nJugglers,
-			handsInput: handsInput,
+			handsInput: handsInputs,
 			fullscreen: fullscreen,
 		}, p);
 		return siteswapUrl(p);
@@ -82,99 +89,162 @@
 		const url = getUrl({fullscreen: e.detail});
 		goto(url);
 	}
+	function buildJugglers(nJugglers, sideBySide) {
+		const circleRadius = 1.2 + nJugglers * 0.2;
+		const jugglers = [];
+		for (let i = 0; i < nJugglers; i++) {
+			const juggler = {
+				name: jugglerName(i),
+			};
+			if (nJugglers == 1) {
+				Object.assign(juggler, {
+					position: [0, 0, 0],
+					lookAt:   [0, 0, 1],
+				});
+			} else if (nJugglers == 2 && sideBySide) {
+				const x = i ? 0.7 : -0.7;
+				Object.assign(juggler, {
+					position: [x, 0, 0],
+					lookAt:   [x, 0, 1],
+				});
+			} else {
+				const a = Math.PI * 2 * i / nJugglers;
+				const round = x => Math.round(x * 1000) / 1000;
+				Object.assign(juggler, {
+					position: [round(circleRadius * Math.cos(a)), 0, round(circleRadius * Math.sin(a))],
+					lookAt:   [0, 0, 0],
+				});
+			}
+			jugglers.push(juggler);
+		}
+		return jugglers;
+	}
+	function buildProps(nProps, propType) {
+		const props = [];
+		for (let i = 0; i < nProps; i++)
+			props.push({
+				color: propColors[i % propColors.length],
+				type: propType,
+			});
+		return props;
+	}
 
 $:	{
-		strippedInput = String(siteswapInput).replace(/[^0-9a-zA-Z]/g, '').toLowerCase();
-		originalSiteswap = new Siteswap(strippedInput);
-		siteswap = originalSiteswap.shift(siteswapShift);
+		isLayered = siteswapInputs.length > 1;
 
-		if (nJugglers > 0) {
-			const circleRadius = 1.2 + nJugglers * 0.2;
-			const jugglers = [];
-			for (let i = 0; i < nJugglers; i++) {
-				const juggler = {
-					name: jugglerName(i),
-				};
-				if (nJugglers == 1) {
-					Object.assign(juggler, {
-						position: [0, 0, 0],
-						lookAt:   [0, 0, 1],
-					});
-				} else {
-					const a = Math.PI * 2 * i / nJugglers;
-					const round = x => Math.round(x * 1000) / 1000;
-					Object.assign(juggler, {
-						position: [round(circleRadius * Math.cos(a)), 0, round(circleRadius * Math.sin(a))],
-						lookAt:   [0, 0, 0],
-					});
+		if (!isLayered) {
+			strippedInput = String(siteswapInputs[0]).replace(/[^0-9a-zA-Z]/g, '').toLowerCase();
+			originalSiteswap = new Siteswap(strippedInput);
+			siteswap = originalSiteswap.shift(siteswapShift);
+			layered = null;
+
+			if (nJugglers > 0) {
+				const jugglers = buildJugglers(nJugglers, sideBySide);
+
+				limbs = hands2limbs(handsInputs[0], nJugglers);
+				handsValid = limbs || !handsInputs[0];
+				if (!limbs)
+					limbs = defaultLimbs(nJugglers);
+
+				siteswapValid = siteswap.isValid();
+				displayString = siteswap.toString();
+				period = siteswap.period;
+				nProps = siteswap.nProps;
+
+				siteswapName = siteswapNames[siteswap.canonicString()];
+
+				jif = siteswap.toJif({
+					name: siteswapName ? siteswapName + " (" + siteswap.toString() + ")" : undefined,
+					generator: 'passist', // TODO: put version of package.json here again
+					jugglers: jugglers,
+					limbs: limbs,
+					props: buildProps(nProps, propType),
+					flipTwos: true
+				});
+				startProperties = siteswap.getStartProperties(nJugglers);
+
+				startConfigurations = siteswap.startConfigurations(limbs);
+				localPeriod = startConfigurations[0].local.length;
+				unusualThrows = startConfigurations.some(
+					configuration => configuration.local.some(
+						localthrow => localthrow && localthrow.unusual
+					)
+				);
+
+				prechacthisUrl = '';
+				if (nJugglers == 2 && limbs.length == 4 && (period % 2) == 1) {
+					prechacthisUrl = 'http://prechacthis.takeouts.eu/info.php?pattern=['
+						+ startConfigurations[0].local.map(x => {
+							var h = x.height / 2;
+							return 'p(' + h + (+x.height & 1 ? ',1,' + (h + period / 2) : ',0,' + h) + ')';
+						}).join(',')
+					+ ']&persons=2';
 				}
-				jugglers.push(juggler);
-			}
 
-			limbs = hands2limbs(handsInput, nJugglers);
-			handsValid = limbs || !handsInput;
-			if (!limbs)
-				limbs = defaultLimbs(nJugglers);
 
-			siteswapValid = siteswap.isValid();
-			period = siteswap.period;
-			nProps = siteswap.nProps;
-			const props = [];
-			for (let i = 0; i < nProps; i++)
-				props.push({
-					color: propColors[i % propColors.length],
-					type: propType,
+				const alternativesSiteswap = siteswap.toString().repeat(localPeriod * nJugglers / period);
+				alternativesUrl = siteswapAlternativesUrl({
+					siteswapInput: alternativesSiteswap,
+					nJugglers,
+					handsInput: handsInputs[0],
 				});
 
-			siteswapName = siteswapNames[siteswap.canonicString()];
-
-			jif = siteswap.toJif({
-				name: siteswapName ? siteswapName + " (" + siteswap.toString() + ")" : undefined,
-				generator: 'passist', // TODO: put version of package.json here again
-				jugglers: jugglers,
-				limbs: limbs,
-				props: props,
-				flipTwos: true
-			});
-			startProperties = siteswap.getStartProperties(nJugglers);
-
-			startConfigurations = siteswap.startConfigurations(limbs);
-			localPeriod = startConfigurations[0].local.length;
-			unusualThrows = startConfigurations.some(
-				configuration => configuration.local.some(
-					localthrow => localthrow && localthrow.unusual
-				)
-			);
-
-			prechacthisUrl = '';
-			if (nJugglers == 2 && limbs.length == 4 && (period % 2) == 1) {
-				prechacthisUrl = 'http://prechacthis.takeouts.eu/info.php?pattern=['
-					+ startConfigurations[0].local.map(x => {
-						var h = x.height / 2;
-						return 'p(' + h + (+x.height & 1 ? ',1,' + (h + period / 2) : ',0,' + h) + ')';
-					}).join(',')
-				+ ']&persons=2';
+			} else {
+				siteswapValid = false;
 			}
-
-
-			const alternativesSiteswap = siteswap.toString().repeat(localPeriod * nJugglers / period);
-			alternativesUrl = siteswapAlternativesUrl({
-				siteswapInput: alternativesSiteswap,
-				nJugglers,
-				handsInput,
-			});
-
 		} else {
-			siteswapValid = false;
+			const strippedLayers = siteswapInputs.map(s => String(s).replace(/[^0-9a-zA-Z]/g, '').toLowerCase());
+			siteswap = null;
+			layered = null;
+
+			siteswapName = undefined;
+			startProperties = null;
+			unusualThrows = false;
+			prechacthisUrl = '';
+			alternativesUrl = '';
+
+			if (nJugglers > 0) {
+				const jugglers = buildJugglers(nJugglers, sideBySide);
+
+				const parsedHands = parseLayerHands(handsInputs, siteswapInputs.length, nJugglers);
+				limbs = parsedHands.limbs;
+				handsValid = parsedHands.valid;
+
+				// heights are local to each layer's hand rotation
+				const rotations = parsedHands.layerLimbs.map(rotation => rotation.length || 1);
+				layered = new LayeredSiteswap(strippedLayers, rotations).shift(siteswapShift);
+
+				siteswapValid = layered.isValid();
+				displayString = layered.prettyString();
+				period = layered.period;
+				nProps = layered.nProps;
+				localPeriod = period;
+
+				jif = layered.toJif({
+					generator: 'passist',
+					jugglers: jugglers,
+					limbs: limbs,
+					layerLimbs: parsedHands.layerLimbs,
+					props: buildProps(nProps, propType),
+					flipTwos: true
+				});
+
+				startConfigurations = siteswapValid && parsedHands.layerLimbs.every(rotation => rotation.length)
+					? layered.startConfigurations(limbs, parsedHands.layerLimbs)
+					: null;
+			} else {
+				siteswapValid = false;
+			}
 		}
 
 
-		title = 'Siteswap ' + strippedInput;
+		title = (isLayered ? 'Sync siteswap ' : 'Siteswap ') + (isLayered ? displayString : strippedInput);
 		if (siteswapName)
 			title += ' (' + siteswapName + ')';
 		title += ', ' + nJugglers + ' jugglers';
-		if (handsInput)
-			title += ', hands: ' + handsInput;
+		const handsTitle = handsInputs.filter(h => h).join(' / ');
+		if (handsTitle)
+			title += ', hands: ' + handsTitle;
 	}
 
 	function prechac(x, nJugglers) {
@@ -232,9 +302,9 @@ $:	{
 </svelte:head>
 
 <SiteswapInput
-	bind:siteswapInput
+	bind:siteswapInputs
 	bind:nJugglers
-	bind:handsInput
+	bind:handsInputs
 	bind:siteswapValid
 	bind:handsValid
 	idPrefix=main
@@ -252,23 +322,29 @@ $:	{
 		<!-- TODO: put correct siteswap shift in href -->
 		<!-- svelte-ignore a11y-invalid-attribute -->
 		<a class=arrow href='javascript:;' on:click={shiftLeft}>◄</a>
-		{siteswap.toString()}
+		{displayString}
 		<!-- svelte-ignore a11y-invalid-attribute -->
 		<a class=arrow href='javascript:;' on:click={shiftRight}>►</a>
 
 		{siteswapName ? siteswapName : ''}
 	</h2>
 
-	<p>
-		{nProps} props, period {period}, squeezes {startProperties.squeezes}{startProperties.isGroundState ? ', ground state' : ''}, orbits: {siteswap.orbits().map(orbit => Siteswap.heightsToString(orbit) + ' (' + (sum(orbit)/period) + ' props)').join(' ')}
+	{#if isLayered}
+		<p>
+			{nProps} props, period {period}, synchronous ({siteswapInputs.length} layers)
+		</p>
+	{:else}
+		<p>
+			{nProps} props, period {period}, squeezes {startProperties.squeezes}{startProperties.isGroundState ? ', ground state' : ''}, orbits: {siteswap.orbits().map(orbit => Siteswap.heightsToString(orbit) + ' (' + (sum(orbit)/period) + ' props)').join(' ')}
 
-		<!--
-		{#if nJugglers > 1}
-		, interface: {siteswap.globalInterface(nJugglers)}
-		{/if}
-		-->
-	</p>
-	{#if nJugglers > 1}
+			<!--
+			{#if nJugglers > 1}
+			, interface: {siteswap.globalInterface(nJugglers)}
+			{/if}
+			-->
+		</p>
+	{/if}
+	{#if nJugglers > 1 && !isLayered}
 		<div class=localThrows>
 			<table>
 				<tr>
@@ -313,13 +389,37 @@ $:	{
 
 		</div>
 	{/if}
+	{#if nJugglers > 1 && isLayered && startConfigurations}
+		<div class=localThrows>
+			<table>
+				<tr>
+					<td>Local&nbsp;</td>
+					<td class=space />
+					<td colspan={localPeriod}>Siteswap</td>
+				</tr>
+				{#each startConfigurations as j}
+					<tr>
+						<th>{j.name} <sub>{j.startProps['left hand'] || 0}|{j.startProps['right hand'] || 0}</sub></th>
+						<td class=space />
+						{#each j.local as beatThrows}
+							<td>
+								{#if beatThrows.length > 1}({/if}{#each beatThrows as t, ti}{#if ti},{/if}{t.siteswap}{@html t.desc}{/each}{#if beatThrows.length > 1}){/if}&nbsp;
+							</td>
+						{/each}
+					</tr>
+				{/each}
+			</table>
 
-	{#if siteswapValid}
+		</div>
+	{/if}
+
+	{#if siteswapValid && jif.throws && jif.throws.length}
 		<div class=causalDiagram>
 			<CausalDiagramWidget
 				{jif}
 				{startConfigurations}
-				steps={nJugglers * period * 2}
+				layered={isLayered}
+				steps={isLayered ? jif.throws.length * 2 : nJugglers * period * 2}
 			/>
 		</div>
 	{/if}
@@ -340,9 +440,9 @@ $:	{
 				on:close={e => {showAnimationWidget = false;}}
 			>
 			<SiteswapInput
-					bind:siteswapInput
+					bind:siteswapInputs
 					bind:nJugglers
-					bind:handsInput
+					bind:handsInputs
 					bind:siteswapValid
 					bind:handsValid
 					idPrefix=animation
@@ -385,6 +485,15 @@ $:	{
 					type=checkbox
 					label="Show orbits"
 				/>
+				{#if nJugglers == 2}
+					<InputField
+						id=sidebyside
+						bind:value={sideBySide}
+						type=checkbox
+						label="Side by side"
+						title="Jugglers stand side by side instead of face to face"
+					/>
+				{/if}
 			</AnimationWidget>
 		</div>
 	</div>
@@ -399,6 +508,15 @@ $:	{
 			max=2
 			defaultValue={defaults.animationSpeed}
 		/>
+		{#if nJugglers == 2}
+			<InputField
+				id=sidebysidemain
+				bind:value={sideBySide}
+				type=checkbox
+				label="Side by side"
+				title="Jugglers stand side by side instead of face to face"
+			/>
+		{/if}
 	</p>
 
 	{:else}
@@ -412,13 +530,13 @@ $:	{
 		</p>
 	{/if}
 
-	{#if siteswapValid}
+	{#if siteswapValid && !isLayered}
 		<p>
 			<a href="{alternativesUrl}" class="pure-button">{#if nJugglers >= 2}Compatible{:else}Similar{/if} siteswaps (beta)</a>
 		</p>
 	{/if}
 
-{:else if siteswapInput}
+{:else if siteswapInputs.some(s => s)}
 	<div>
 		<img src=/images/mr_meeseeks_shocked_small.png alt="mr meeseeks is shocked to see an invalid siteswap" >
 		<p>Invalid Siteswap</p>

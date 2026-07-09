@@ -1,0 +1,254 @@
+import { test } from 'uvu';
+import * as assert from 'uvu/assert';
+import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString } from '../src/lib/layeredsiteswap.mjs';
+import Jif from '../src/lib/jif.mjs';
+
+test('box parses and validates', () => {
+	const ls = new LayeredSiteswap(['4 2x', '2x 4']);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.period, 2);
+	assert.is(ls.nProps, 3);
+	assert.is(ls.toString(), '42x.2x4');
+	assert.is(ls.prettyString(), '42x | 2x4');
+});
+
+test('sync fountain', () => {
+	const ls = new LayeredSiteswap(['4', '4']);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 4);
+});
+
+test('crossing fountain', () => {
+	const ls = new LayeredSiteswap(['4x', '4x']);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 4);
+});
+
+test('odd heights are invalid', () => {
+	assert.is(new LayeredSiteswap(['3', '3']).isValid(), false);
+});
+
+test('landing collision is invalid', () => {
+	assert.is(new LayeredSiteswap(['4', '4x']).isValid(), false);
+});
+
+test('zero beats', () => {
+	const ls = new LayeredSiteswap(['4', '0']);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 2);
+});
+
+test('landing on an empty beat is invalid', () => {
+	// the 2x lands on layer b beat 1 which has no throw
+	assert.is(new LayeredSiteswap(['42x', '04'].join('.')).isValid(), false);
+});
+
+test('three layers with letter targets', () => {
+	const ls = new LayeredSiteswap(['4b', '4c', '4a']);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 6);
+	assert.is(ls.toString(), '4b.4c.4a');
+});
+
+test('x needs exactly two layers', () => {
+	assert.is(new LayeredSiteswap(['4x', '4x', '4']).isValid(), false);
+});
+
+test('letter target out of range', () => {
+	assert.is(new LayeredSiteswap(['4c', '4']).isValid(), false);
+});
+
+test('layers of different periods use the lcm', () => {
+	const ls = new LayeredSiteswap(['4', '42x2x0']);
+	assert.is(ls.period, 4);
+});
+
+test('shift rotates all layers', () => {
+	assert.is(new LayeredSiteswap(['42x', '2x4']).shift().toString(), '2x4.42x');
+	assert.is(new LayeredSiteswap(['42x', '2x4']).shift(2).toString(), '42x.2x4');
+});
+
+test('canonic string covers shifts and layer order', () => {
+	assert.is(new LayeredSiteswap(['2x4', '42x']).canonicString(), '42x.2x4');
+	assert.is(new LayeredSiteswap(['42x', '2x4']).canonicString(), '42x.2x4');
+});
+
+test('default layer hands', () => {
+	assert.equal(defaultLayerHands(2, 1).map(layerHandsString), ['Ar', 'Al']);
+	assert.equal(defaultLayerHands(2, 2).map(layerHandsString), ['Ar Al', 'Br Bl']);
+	assert.equal(defaultLayerHands(4, 2).map(layerHandsString), ['Ar', 'Al', 'Br', 'Bl']);
+});
+
+test('local heights scale with the hand rotation', () => {
+	// two jugglers, one per layer, each running 3s with a pass: <3p 3 | 3p 3>
+	const ls = new LayeredSiteswap(['3p3', '3p3'], [2, 2]);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 6);
+	assert.is(ls.toString(), '3p3.3p3');
+	assert.is(ls.shift().toString(), '33p.33p');
+
+	// same digits on single-hand layers are invalid (odd durations)
+	assert.is(new LayeredSiteswap(['3p3', '3p3']).isValid(), false);
+});
+
+test('p and x are synonyms on input', () => {
+	const p = new LayeredSiteswap(['3p3', '3p3'], [2, 2]);
+	const x = new LayeredSiteswap(['3x3', '3x3'], [2, 2]);
+	assert.is(p.isValid(), true);
+	assert.is(x.isValid(), true);
+	assert.is(x.toString(), '3x3.3x3'); // marker round-trips as typed
+});
+
+test('one juggler per layer jif', () => {
+	const ls = new LayeredSiteswap(['3p3', '3p3'], [2, 2]);
+	const { limbs, layerLimbs, valid } = parseLayerHands(['Ar Al', 'Br Bl'], 2, 2);
+	assert.is(valid, true);
+	const jif = ls.toJif({
+		jugglers: [{}, {}],
+		limbs,
+		layerLimbs,
+		props: [],
+	});
+	assert.is(jif.timeStretchFactor, 2); // a local 3 flies like a solo 3
+	assert.is(jif.throws[0].duration, 6);
+
+	const completed = Jif.complete(jif);
+	assert.equal(completed.warnings, []);
+	assert.is(completed.jif.props.length, 6);
+});
+
+test('parseLayerHands defaults and validity', () => {
+	const parsed = parseLayerHands(['', ''], 2, 1);
+	assert.is(parsed.valid, true);
+	assert.is(parsed.limbs.length, 2);
+	assert.equal(parsed.layerLimbs, [[0], [1]]);
+
+	assert.is(parseLayerHands(['Ar', 'Ar'], 2, 1).valid, false);  // same hand in both layers
+	assert.is(parseLayerHands(['Br', 'Al'], 2, 1).valid, false);  // unknown juggler
+	assert.is(parseLayerHands(['Ar Al', 'Ar Al'], 2, 1).valid, false); // conflict on every beat
+	assert.is(parseLayerHands(['Ar Al', 'Al Ar'], 2, 1).valid, true);  // staggered, no conflict
+});
+
+test('box jif animates three props', () => {
+	const ls = new LayeredSiteswap(['42x', '2x4']);
+	const { limbs, layerLimbs } = parseLayerHands(['', ''], 2, 1);
+	const jif = ls.toJif({
+		jugglers: [{}],
+		limbs,
+		layerLimbs,
+		props: [],
+	});
+	assert.is(jif.timeStretchFactor, 1);
+	assert.is(jif.repetition.period, 4);
+	assert.is(jif.throws.length, 4);
+
+	const completed = Jif.complete(jif);
+	assert.equal(completed.warnings, []);
+	assert.is(completed.jif.props.length, 3);
+});
+
+test('jif repetition covers full prop orbits', () => {
+	// the crossing 4x orbit takes 4 beats, twice the pattern period; the
+	// animation replays one repetition literally, so orbits must close in it
+	const ls = new LayeredSiteswap(['44x', '44x']);
+	assert.is(ls.nProps, 4);
+	assert.equal(ls.orbitPeriods(), [2, 4, 2]);
+
+	const { limbs, layerLimbs } = parseLayerHands(['', ''], 2, 1);
+	const jif = ls.toJif({
+		jugglers: [{}],
+		limbs,
+		layerLimbs,
+		props: [],
+	});
+	assert.is(jif.repetition.period, 8);
+	assert.is(jif.throws.length, 8);
+
+	const completed = Jif.complete(jif);
+	assert.equal(completed.warnings, []);
+	assert.is(completed.jif.props.length, 4);
+	assert.equal(completed.jif.repetition.propPermutation, [0, 1, 2, 3]);
+});
+
+test('box start configuration', () => {
+	const ls = new LayeredSiteswap(['42x', '2x4']);
+	const { limbs, layerLimbs } = parseLayerHands(['', ''], 2, 1);
+	const configurations = ls.startConfigurations(limbs, layerLimbs);
+	assert.is(configurations.length, 1);
+	assert.equal(configurations[0].startProps, { 'right hand': 1, 'left hand': 2 });
+	assert.equal(configurations[0].local[0].map(t => t.siteswap), ['4', '2x']);
+	assert.equal(configurations[0].local[1].map(t => t.siteswap), ['2x', '4']);
+});
+
+test('passes marked in start configuration', () => {
+	const ls = new LayeredSiteswap(['3p3', '3p3'], [2, 2]);
+	const { limbs, layerLimbs } = parseLayerHands(['Ar Al', 'Br Bl'], 2, 2);
+	const configurations = ls.startConfigurations(limbs, layerLimbs);
+	assert.is(configurations.length, 2);
+	// each juggler starts with 3 props and passes on beat 0, self on beat 1
+	assert.equal(configurations[0].startProps, { 'right hand': 2, 'left hand': 1 });
+	assert.equal(configurations[0].local[0].map(t => t.siteswap), ['3p']);
+	assert.ok(configurations[0].local[0][0].desc.length > 0);
+	assert.equal(configurations[0].local[1].map(t => t.siteswap), ['3']);
+	assert.is(configurations[0].local[1][0].desc, '');
+});
+
+function gen(params, expected) {
+	const result = Array.from(
+		LayeredSiteswap.generate(params)
+	).filter((s) => s !== undefined);
+
+	test('generate ' + JSON.stringify(params), () => {
+		assert.equal(result, expected);
+	});
+}
+
+gen({ nLayers: 2, period: 1, nProps: 4, minThrow: 2, maxThrow: 4, nJugglers: 1 },
+	['4.4', '4x.4x']);
+
+// two jugglers default to one juggler per layer: passing zips
+gen({ nLayers: 2, period: 1, nProps: 4, minThrow: 2, maxThrow: 4, nJugglers: 2 },
+	['2p.2p']);
+
+// includes the box; 44.22 is correctly absent (period 1 repeat of 4.2)
+gen({ nLayers: 2, period: 2, nProps: 3, minThrow: 2, maxThrow: 4, nJugglers: 1 },
+	['42x.2x4', '4x2.2x4', '4x2.24x', '4x4.22x']);
+
+gen({ nLayers: 2, period: 1, nProps: 3, minThrow: 2, maxThrow: 4, nJugglers: 1 },
+	['4.2', '4x.2x']);
+
+// symmetric: layer b does the same as layer a, shifted by any number of beats
+gen({ nLayers: 2, period: 4, nProps: 7, minThrow: 3, maxThrow: 4, nJugglers: 2, symmetric: true },
+	['4p343p.3p4p34', '443p3.3p344', '4p334.344p3', '4p43p3p.3p3p4p4', '4p4p33p.33p4p4p']);
+
+// an odd number of objects over an odd period has no integer solution
+gen({ nLayers: 2, period: 3, nProps: 7, minThrow: 3, maxThrow: 4, nJugglers: 2, symmetric: true },
+	[]);
+
+// odd periods work when the local sums allow it, including shift zero
+// (both jugglers passing at the same moment)
+gen({ nLayers: 2, period: 3, nProps: 6, minThrow: 2, maxThrow: 4, nJugglers: 2, symmetric: true },
+	['3p33.3p33', '3p3p3.3p3p3', '423p.423p', '42p3.42p3', '42p3p.42p3p',
+	 '4p23.4p23', '4p23p.4p23p', '4p2p3.4p2p3', '4p2p3p.4p2p3p', '4p2p3p.3p4p2p']);
+
+test('symmetric example from the wild', () => {
+	const ls = new LayeredSiteswap(['443p3', '3p344'], [2, 2]);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 7);
+});
+
+test('generated patterns are valid, canonic and unique', () => {
+	const result = Array.from(
+		LayeredSiteswap.generate({ nLayers: 2, period: 2, nProps: 3, minThrow: 2, maxThrow: 4, nJugglers: 1 })
+	).filter((s) => s !== undefined);
+
+	assert.is(new Set(result).size, result.length);
+	for (const str of result) {
+		const ls = new LayeredSiteswap(str);
+		assert.is(ls.isValid(), true, str + ' valid');
+		assert.is(ls.nProps, 3, str + ' props');
+		assert.is(ls.canonicString(), str, str + ' canonic');
+	}
+});
+
+test.run();

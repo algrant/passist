@@ -2,6 +2,7 @@
 	import InputField from '$lib/InputField.svelte';
 	import Icon from '$lib/Icon.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
+	import LayeredSiteswap from '$lib/layeredsiteswap.mjs';
 	import { onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { defaults, useLocalStorage, siteswapGeneratorUrl } from '$lib/passist.mjs';
@@ -15,10 +16,10 @@
 			params[key] = val;
 	}
 
-	let { nProps, period, maxThrow, minThrow, nJugglers, include, exclude } = params;
+	let { nProps, period, maxThrow, minThrow, nJugglers, nLayers, symmetric, include, exclude } = params;
 	let hasDefaultParams;
 
-	$: hasDefaultParams = JSON.stringify({ nProps, period, maxThrow, minThrow, nJugglers, include, exclude }) == JSON.stringify(defaults.siteswapGeneratorParams);
+	$: hasDefaultParams = JSON.stringify({ nProps, period, maxThrow, minThrow, nJugglers, nLayers, symmetric, include, exclude }) == JSON.stringify(defaults.siteswapGeneratorParams);
 
 	const spinner = "⣷⣯⣟⡿⢿⣻⣽⣾";
 
@@ -60,7 +61,7 @@
 		calculating = true;
 		list = [];
 		clearInterval(generatorInterval);
-		let generator = Siteswap.generate(params)
+		let generator = params.nLayers > 1 ? LayeredSiteswap.generate(params) : Siteswap.generate(params)
 		generatorInterval = setInterval(() => {
 			while (true) {
 				const next = generator.next();
@@ -82,11 +83,11 @@
 
 	$: {
 		if (browser === true)
-			onchanged({ nProps, period, maxThrow, minThrow, nJugglers, include, exclude });
+			onchanged({ nProps, period, maxThrow, minThrow, nJugglers, nLayers, symmetric, include, exclude });
 	}
 
 	const reset = e => {
-		({ nProps, period, maxThrow, minThrow, nJugglers, include, exclude } = defaults.siteswapGeneratorParams);
+		({ nProps, period, maxThrow, minThrow, nJugglers, nLayers, symmetric, include, exclude } = defaults.siteswapGeneratorParams);
 	};
 </script>
 
@@ -150,6 +151,27 @@
 	/>
 
 	<InputField
+		bind:value={nLayers}
+		type=number
+		id=nLayers
+		label='Layers'
+		title="Synchronous layers thrown at the same time (1 = classic async siteswap)"
+		min=1
+		max=9
+	/>
+
+	{#if nLayers == 2}
+	<InputField
+		bind:value={symmetric}
+		type=checkbox
+		id=symmetric
+		label='Symmetric'
+		title="Layer b does the same as layer a, half a period later"
+	/>
+	{/if}
+
+	{#if nLayers == 1}
+	<InputField
 		bind:value={include}
 		type=search
 		id=include
@@ -163,12 +185,13 @@
 		id=exclude
 		label='Exclude global'
 	/>
+	{/if}
 
 	{#if !hasDefaultParams}
 		<button
 			class="pure-button reset"
 			title="reset to example values"
-			on:click={e => ({ nProps, period, maxThrow, minThrow, nJugglers, include, exclude } = defaults.siteswapGeneratorParams) }
+			on:click={e => ({ nProps, period, maxThrow, minThrow, nJugglers, nLayers, symmetric, include, exclude } = defaults.siteswapGeneratorParams) }
 		>
 			<Icon type=reload/>
 		</button>
@@ -182,7 +205,7 @@
 		<ul class="pure-menu-list pure-g">
 			{#each list as s}
 				<li class="pure-menu-item pure-u-1 pure-u-sm-1-2 pure-u-md-1-4 pure-u-lg-1-6">
-					<a class=pure-menu-link href="./siteswap/{s}?jugglers={nJugglers}"><span class=siteswap>{s}</span></a>
+					<a class=pure-menu-link href="./siteswap/{s}?jugglers={nJugglers}"><span class=siteswap>{s.replace(/\./g, ' | ')}</span></a>
 				</li>
 			{/each}
 		</ul>

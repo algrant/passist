@@ -1,0 +1,724 @@
+'use strict';
+
+/*
+ * layered (synchronous) siteswap
+ *
+ * a pattern consists of several layers thrown simultaneously on a common
+ * beat grid, one layer beat every two time units
+ *
+ * heights are local to their layer's hand rotation: a height h thrown by a
+ * layer with R hands stays in the air for h * R time units (h of the layer's
+ * own "hand cycles")
+ *  - single-hand layers read like classic sync notation: (4,2x) is
+ *    layers '42x' / '2x4', only even heights, a sync 4 flies like an async 4
+ *  - a layer holding one juggler's both hands ('Ar Al') reads like that
+ *    juggler's own async siteswap: odd heights change hands, and
+ *    '3p3.3p3' is two jugglers running 3s with a pass every other throw
+ *
+ * crossing:
+ *  'x' / 'p'  throw lands in the other layer (two-layer patterns; p is
+ *             customary when the layers belong to different jugglers)
+ *  'a'-'i'    throw lands in the named layer (three or more layers)
+ */
+
+const LAYER_CHARS = 'abcdefghi';
+
+function gcd2(a, b)
+{
+	return b ? gcd2(b, a % b) : a;
+}
+
+function lcm2(a, b)
+{
+	return a / gcd2(a, b) * b;
+}
+
+function lcmArray(array)
+{
+	return array.reduce(lcm2, 1);
+}
+
+function jugglerName(i)
+{
+	return String.fromCharCode(65 + i);
+}
+
+function allPermutations(items)
+{
+	if (items.length <= 1)
+		return [items];
+	const result = [];
+	for (let i = 0; i < items.length; i++) {
+		const rest = items.slice(0, i).concat(items.slice(i + 1));
+		for (const perm of allPermutations(rest))
+			result.push([items[i], ...perm]);
+	}
+	return result;
+}
+
+/**
+ * default hand assignment: deal [Ar, Al, Br, Bl, ...] to the layers in
+ * contiguous chunks, so each juggler's hands stay together when possible
+ * two layers, one juggler:   [Ar] / [Al]        (solo sync)
+ * two layers, two jugglers:  [Ar Al] / [Br Bl]  (one juggler per layer)
+ * four layers, two jugglers: [Ar] / [Al] / [Br] / [Bl]  (sync passing)
+ * returns per layer an array of limb descriptors { juggler, type }
+ */
+function defaultLayerHands(nLayers, nJugglers)
+{
+	const pool = [];
+	for (let i = 0; i < 2 * nJugglers; i++) {
+		pool.push({
+			juggler: Math.floor(i / 2),
+			type: (i % 2 ? 'left' : 'right') + ' hand',
+		});
+	}
+	const layers = [];
+	const base = Math.floor(pool.length / nLayers);
+	let extra = pool.length % nLayers;
+	let pos = 0;
+	for (let k = 0; k < nLayers; k++) {
+		const size = base + (extra-- > 0 ? 1 : 0);
+		layers.push(pool.slice(pos, pos + size));
+		pos += size;
+	}
+	return layers;
+}
+
+function layerHandsString(descs)
+{
+	return descs.map(desc => jugglerName(desc.juggler) + desc.type[0]).join(' ');
+}
+
+/**
+ * parse per-layer hands inputs (e.g. ['Ar Al', 'Br Bl']), empty inputs get defaults
+ *
+ * returns:
+ *  limbs:      global limb list for jif
+ *  layerLimbs: per layer the hand rotation as indices into limbs
+ *  valid:      false on malformed input, unknown jugglers, duplicates within
+ *              a layer or the same hand throwing in two layers at the same beat
+ */
+function parseLayerHands(handsInputs, nLayers, nJugglers)
+{
+	const defaults = defaultLayerHands(nLayers, nJugglers);
+	let valid = true;
+
+	const layerDescs = [];
+	for (let k = 0; k < nLayers; k++) {
+		const input = (handsInputs && handsInputs[k] ? String(handsInputs[k]) : '').replace(/[^a-z]/gi, '').toUpperCase();
+		let descs = defaults[k];
+		if (!input) {
+			if (!descs.length)
+				valid = false; // more layers than hands
+		} else if ((input.length % 2) || !input.match(/^(.(R|L))*$/i)) {
+			valid = false;
+		} else {
+			descs = [];
+			const seen = {};
+			for (let i = 0; i < input.length / 2; i++) {
+				const def = input.slice(i * 2, i * 2 + 2);
+				const juggler = def.charCodeAt(0) - 65;
+				if (seen[def] || juggler >= nJugglers)
+					valid = false;
+				seen[def] = true;
+				descs.push({
+					juggler,
+					type: { R: 'right', L: 'left' }[def[1]] + ' hand',
+				});
+			}
+		}
+		layerDescs.push(descs);
+	}
+
+	const limbs = [];
+	const limbIndex = {};
+	const layerLimbs = layerDescs.map(descs => descs.map(desc => {
+		const key = desc.juggler + '|' + desc.type;
+		if (!(key in limbIndex)) {
+			limbIndex[key] = limbs.length;
+			limbs.push({ juggler: desc.juggler, type: desc.type });
+		}
+		return limbIndex[key];
+	}));
+
+	// the same hand must not throw in two layers at the same beat
+	if (valid && nLayers > 1) {
+		const cycle = lcmArray(layerLimbs.map(rotation => rotation.length || 1));
+		for (let i = 0; i < cycle && valid; i++) {
+			const used = {};
+			for (const rotation of layerLimbs) {
+				if (!rotation.length)
+					continue;
+				const limb = rotation[i % rotation.length];
+				if (used[limb])
+					valid = false;
+				used[limb] = true;
+			}
+		}
+	}
+
+	return { limbs, layerLimbs, layerDescs, valid };
+}
+
+export default class LayeredSiteswap {
+
+/**
+ * input:     array of layer strings (or one dot-joined string)
+ * rotations: hands per layer (defaults to 1 per layer, i.e. classic sync)
+ */
+constructor(input, rotations)
+{
+	this.layerStrings = (Array.isArray(input) ? input : String(input).split('.')).map(s => String(s));
+	this.nLayers = this.layerStrings.length;
+	this.rotations = this.layerStrings.map((_, k) => Math.max(1, (rotations && rotations[k]) || 1));
+	this.parseError = false;
+
+	this.layers = this.layerStrings.map((str, k) => {
+		const tokens = [];
+		str = str.replace(/[^0-9a-z]/gi, '').toLowerCase();
+		for (const match of str.matchAll(/([0-9])([a-z]?)|(.)/g)) {
+			if (match[3] !== undefined) { // letter without preceding height digit
+				this.parseError = true;
+				continue;
+			}
+			const height = +match[1];
+			const marker = match[2];
+			let target = null; // null: lands in its own layer
+			if (marker == 'x' || marker == 'p') {
+				if (this.nLayers == 2)
+					target = 1 - k;
+				else
+					this.parseError = true;
+			} else if (marker) {
+				target = LAYER_CHARS.indexOf(marker);
+				if (target < 0 || target >= this.nLayers)
+					this.parseError = true;
+				else if (target == k)
+					target = null;
+			}
+			tokens.push({ height, target, marker: target === null ? '' : marker });
+		}
+		return tokens;
+	});
+
+	const periods = this.layers.map(tokens => tokens.length);
+	this.period = periods.every(p => p > 0) ? lcmArray(periods) : 0;
+
+	let sum = 0;
+	if (this.period > 0) {
+		this.layers.forEach((tokens, k) => {
+			sum += tokens.reduce((a, t) => a + t.height, 0) * this.rotations[k] * this.period / tokens.length;
+		});
+	}
+	this.nProps = this.period > 0 ? sum / (2 * this.period) : 0;
+}
+
+token(layer, beat)
+{
+	const tokens = this.layers[layer];
+	return tokens[beat % tokens.length];
+}
+
+/**
+ * flight time in time units: local height times the layer's hand count
+ */
+duration(layer, beat)
+{
+	return this.token(layer, beat).height * this.rotations[layer];
+}
+
+targetLayer(layer, beat)
+{
+	const target = this.token(layer, beat).target;
+	return target === null ? layer : target;
+}
+
+static tokenToString(token, layer, nLayers)
+{
+	let marker = '';
+	if (token.target !== null && token.target != layer)
+		marker = nLayers == 2 ? (token.marker == 'p' ? 'p' : 'x') : LAYER_CHARS[token.target];
+	return token.height + marker;
+}
+
+isValid()
+{
+	if (this.parseError || this.period <= 0 || this.nLayers < 1)
+		return false;
+	if (!Number.isInteger(this.nProps))
+		return false;
+
+	const period = this.period;
+	const landing = this.layers.map(() => new Array(period).fill(0));
+	for (let k = 0; k < this.nLayers; k++) {
+		for (let i = 0; i < period; i++) {
+			const duration = this.duration(k, i);
+			if (duration % 2)
+				return false; // would land between beats
+			if (duration > 0)
+				landing[this.targetLayer(k, i)][(i + duration / 2) % period]++;
+		}
+	}
+	for (let k = 0; k < this.nLayers; k++) {
+		for (let i = 0; i < period; i++) {
+			if (landing[k][i] != (this.token(k, i).height > 0 ? 1 : 0))
+				return false;
+		}
+	}
+	return true;
+}
+
+toString(separator = '.')
+{
+	return this.layers.map(
+		(tokens, k) => tokens.map(t => LayeredSiteswap.tokenToString(t, k, this.nLayers)).join('')
+	).join(separator);
+}
+
+prettyString()
+{
+	return this.toString(' | ');
+}
+
+shift(times)
+{
+	if (typeof times === "undefined")
+		times = 1;
+	const layerStrings = this.layers.map((tokens, k) => {
+		const len = tokens.length;
+		const s = ((times % len) + len) % len;
+		return tokens.slice(s).concat(tokens.slice(0, s))
+			.map(t => LayeredSiteswap.tokenToString(t, k, this.nLayers)).join('');
+	});
+	return new LayeredSiteswap(layerStrings, this.rotations);
+}
+
+allShifts()
+{
+	const shifts = [];
+	for (let i = 0; i < this.period; i++)
+		shifts.push(this.shift(i));
+	return shifts;
+}
+
+/**
+ * prop orbits: cycles a prop travels through the (layer, beat) grid,
+ * returned as each orbit's cycle length in layer beats
+ */
+orbitPeriods()
+{
+	const period = this.period;
+	const visited = this.layers.map(() => new Array(period).fill(false));
+	const result = [];
+	for (let k = 0; k < this.nLayers; k++) {
+		for (let i = 0; i < period; i++) {
+			if (visited[k][i] || !this.token(k, i).height)
+				continue;
+			let sum = 0;
+			let ck = k, ci = i;
+			while (!visited[ck][ci]) {
+				visited[ck][ci] = true;
+				const duration = this.duration(ck, ci);
+				sum += duration;
+				[ck, ci] = [this.targetLayer(ck, ci), (ci + duration / 2) % period];
+			}
+			result.push(sum / 2);
+		}
+	}
+	return result;
+}
+
+/**
+ * canonic representative: maximum string over all beat shifts and
+ * reorderings of layers with equal hand counts
+ */
+canonicString()
+{
+	const identity = [...Array(this.nLayers).keys()];
+	const perms = (this.nLayers <= 4 ? allPermutations(identity) : [identity])
+		.filter(perm => perm.every((p, i) => this.rotations[p] == this.rotations[i]));
+	let best = null;
+	for (const perm of perms) {
+		const inverse = [];
+		perm.forEach((p, i) => inverse[p] = i);
+		const layerStrings = perm.map(p => this.layers[p].map(t => LayeredSiteswap.tokenToString(
+			{ height: t.height, target: t.target === null ? null : inverse[t.target], marker: t.marker },
+			inverse[p], this.nLayers
+		)).join(''));
+		for (const shifted of new LayeredSiteswap(layerStrings, this.rotations).allShifts()) {
+			const str = shifted.toString();
+			if (best === null || str > best)
+				best = str;
+		}
+	}
+	return best;
+}
+
+toJif(options)
+{
+	const limbs = options.limbs;
+	const layerLimbs = options.layerLimbs;
+
+	const jif = {
+		jif: '0.01',
+		meta: {
+			name: options.name ? options.name : 'sync siteswap ' + this.prettyString(),
+			generator: options.generator,
+		},
+		highLevelDescription: {
+			type: 'layeredSiteswap',
+			description: this.toString(),
+		},
+		jugglers: options.jugglers,
+		limbs:    limbs,
+		props:    options.props,
+
+		// local heights of the coarsest hand rotation are directly
+		// comparable to solo beats
+		timeStretchFactor: this.rotations.reduce(gcd2),
+	};
+
+	if (!this.isValid() || !layerLimbs || layerLimbs.length != this.nLayers || layerLimbs.some((rotation, k) => !rotation || rotation.length != this.rotations[k]))
+		return jif;
+
+	// enough beats for all hand rotations to come around and all prop
+	// orbits to close (the animation replays the throws of one repetition
+	// without applying prop permutations)
+	const steps = lcmArray([this.period, ...this.rotations, ...this.orbitPeriods()]);
+	jif.repetition = {
+		period: 2 * steps,
+	};
+	jif.throws = [];
+
+	for (let i = 0; i < steps; i++) {
+		for (let k = 0; k < this.nLayers; k++) {
+			const token = this.token(k, i);
+			const duration = this.duration(k, i);
+			if (!duration)
+				continue;
+			const targetLayer = this.targetLayer(k, i);
+			const targetRotation = layerLimbs[targetLayer];
+			const t = {
+				time: 2 * i,
+				duration,
+				from: layerLimbs[k][i % layerLimbs[k].length],
+				to:   targetRotation[(i + duration / 2) % targetRotation.length],
+				label: LayeredSiteswap.tokenToString(token, k, this.nLayers),
+				layer: k,
+				targetLayer,
+			};
+			if (
+				options.flipTwos
+				&& (limbs[t.from].juggler == limbs[t.to].juggler) // throw is a self
+				&& token.height == 2
+			) {
+				t.spins = 1;
+			}
+			jif.throws.push(t);
+		}
+	}
+
+	return jif;
+}
+
+/**
+ * initial prop distribution and per-juggler local throws for the local table
+ * limbs/layerLimbs as produced by parseLayerHands
+ */
+startConfigurations(limbs, layerLimbs)
+{
+	const nJugglers = Math.max(...limbs.map(limb => limb.juggler + 1));
+	const startLimbs = new Array(limbs.length).fill(0);
+
+	if (this.isValid()) {
+		const hasProp = this.layers.map(() => []);
+		let missing = this.nProps;
+		for (let i = 0; missing > 0 && i < 10000; i++) {
+			for (let k = 0; k < this.nLayers; k++) {
+				const duration = this.duration(k, i);
+				if (!duration)
+					continue;
+				if (!hasProp[k][i]) {
+					startLimbs[layerLimbs[k][i % layerLimbs[k].length]]++;
+					missing--;
+				}
+				hasProp[this.targetLayer(k, i)][i + duration / 2] = true;
+			}
+		}
+	}
+
+	const result = [];
+	for (let j = 0; j < nJugglers; j++) {
+		const local = [];
+		for (let i = 0; i < this.period; i++) {
+			const beatThrows = [];
+			for (let k = 0; k < this.nLayers; k++) {
+				const rotation = layerLimbs[k];
+				const fromLimb = limbs[rotation[i % rotation.length]];
+				if (fromLimb.juggler != j)
+					continue;
+				const token = this.token(k, i);
+				const duration = this.duration(k, i);
+				let desc = '';
+				if (duration > 0) {
+					const targetRotation = layerLimbs[this.targetLayer(k, i)];
+					const toLimb = limbs[targetRotation[(i + duration / 2) % targetRotation.length]];
+					if (fromLimb.juggler != toLimb.juggler) {
+						if (nJugglers > 2)
+							desc += jugglerName(toLimb.juggler);
+						desc += fromLimb.type == toLimb.type ? 'X' : '||';
+						desc = '<sub>' + desc + '</sub>';
+					}
+				}
+				beatThrows.push({
+					height: token.height,
+					siteswap: LayeredSiteswap.tokenToString(token, k, this.nLayers),
+					desc,
+				});
+			}
+			local.push(beatThrows);
+		}
+		result.push({
+			local,
+			name: jugglerName(j),
+			startProps: {},
+		});
+	}
+	for (let i = 0; i < limbs.length; i++) {
+		const limb = limbs[i];
+		result[limb.juggler].startProps[limb.type] = (result[limb.juggler].startProps[limb.type] || 0) + startLimbs[i];
+	}
+	return result;
+}
+
+/*
+ * generate layered siteswaps (with default hand assignment)
+ * params:
+ *  nLayers    number of layers (>= 2)
+ *  minThrow   minimal local throw height
+ *  maxThrow   maximal local throw height (<= 9)
+ *  nProps     number of props
+ *  period     period in layer beats
+ *  nJugglers  at least one throw must change juggler under default hands (if > 1)
+ *  symmetric  layer b is layer a shifted by some number of beats (two layers)
+ */
+static *generate(params)
+{
+	const nLayers = Math.max(2, Math.min(9, parseInt(params.nLayers) || 0));
+	const period = Math.max(1, Math.min(15, parseInt(params.period) || 0));
+	const nProps = Math.max(1, Math.min(35, parseInt(params.nProps) || 0));
+	const nJugglers = Math.max(1, Math.min(9, parseInt(params.nJugglers) || 1));
+	const min = Math.max(0, Math.min(9, parseInt(params.minThrow) || 0));
+	const max = Math.max(0, Math.min(9, parseInt(params.maxThrow) || 0));
+	const symmetric = !!params.symmetric && nLayers == 2;
+
+	const deal = defaultLayerHands(nLayers, nJugglers);
+	if (deal.some(descs => !descs.length))
+		return; // more layers than hands
+
+	const rotations = deal.map(descs => descs.length);
+	const targetSum = 2 * period * nProps; // in time units
+	const nSlots = nLayers * period;
+
+	// per layer: allowed local heights (durations must be even), as durations
+	const durationChoices = rotations.map(rotation => {
+		const choices = [];
+		for (let h = min; h <= max; h++) {
+			if ((h * rotation) % 2 == 0)
+				choices.push(h * rotation);
+		}
+		return choices;
+	});
+	const minDuration = Math.min(...durationChoices.map(choices => choices.length ? choices[0] : Infinity));
+	const maxDuration = Math.max(...durationChoices.map(choices => choices.length ? choices[choices.length - 1] : 0));
+	if (!isFinite(minDuration) || targetSum > nSlots * maxDuration)
+		return;
+
+	const grid = Array.from({ length: nLayers }, () => new Array(period).fill(null));
+	const landing = Array.from({ length: nLayers }, () => new Array(period).fill(0));
+	let sum = 0;
+	let ops = 0;
+
+	function marker(k, m, i, duration) {
+		if (m == k)
+			return '';
+		if (nLayers > 2)
+			return LAYER_CHARS[m];
+		const from = deal[k][i % deal[k].length].juggler;
+		const to = deal[m][(i + duration / 2) % deal[m].length].juggler;
+		return from == to ? 'x' : 'p';
+	}
+
+	function stringify() {
+		return grid.map(
+			(tokens, k) => tokens.map(t => LayeredSiteswap.tokenToString(t, k, nLayers)).join('')
+		).join('.');
+	}
+
+	function hasPass() {
+		if (nJugglers < 2)
+			return true;
+		for (let k = 0; k < nLayers; k++) {
+			for (let i = 0; i < period; i++) {
+				const t = grid[k][i];
+				if (!t.height)
+					continue;
+				const duration = t.height * rotations[k];
+				const m = t.target === null ? k : t.target;
+				const from = deal[k][i % deal[k].length].juggler;
+				const to = deal[m][(i + duration / 2) % deal[m].length].juggler;
+				if (from != to)
+					return true;
+			}
+		}
+		return false;
+	}
+
+	function isRepeated() {
+		for (let p = 1; p < period; p++) {
+			if (period % p)
+				continue;
+			let same = true;
+			for (let k = 0; same && k < nLayers; k++) {
+				for (let i = 0; same && i < period; i++) {
+					const a = grid[k][i];
+					const b = grid[k][(i + p) % period];
+					if (a.height != b.height || a.target !== b.target)
+						same = false;
+				}
+			}
+			if (same)
+				return true;
+		}
+		return false;
+	}
+
+	const seenCanonic = new Set(); // several shifts can build the same pattern
+
+	function* finalize() {
+		// a beat without a throw must not receive a landing
+		for (let k = 0; k < nLayers; k++) {
+			for (let i = 0; i < period; i++) {
+				if (!grid[k][i].height && landing[k][i])
+					return;
+			}
+		}
+		if (!hasPass() || isRepeated())
+			return;
+		const str = stringify();
+		if (new LayeredSiteswap(str, rotations).canonicString() == str && !seenCanonic.has(str)) {
+			seenCanonic.add(str);
+			yield str;
+		}
+	}
+
+	// symmetric: assign layer a beat by beat, mirroring onto layer b some beats later
+	let symmetricShift = 0;
+	function* fillSymmetric(i) {
+		ops += 1;
+		if (ops % 1000 == 0)
+			yield; // need to yield regularly so we have a chance to switch to the ui thread from time to time
+
+		if (i == period) {
+			yield* finalize();
+			return;
+		}
+
+		const bi = (i + symmetricShift) % period;
+		const remaining = period - i - 1;
+		for (const duration of durationChoices[0]) {
+			const newSum = sum + 2 * duration;
+			if (newSum + remaining * 2 * minDuration > targetSum || newSum + remaining * 2 * maxDuration < targetSum)
+				continue;
+			const height = duration / rotations[0];
+			if (duration == 0) {
+				grid[0][i] = { height, target: null, marker: '' };
+				grid[1][bi] = { height, target: null, marker: '' };
+				sum = newSum;
+				yield* fillSymmetric(i + 1);
+				sum -= 2 * duration;
+				continue;
+			}
+			for (let m = 0; m < 2; m++) {
+				const landingBeatA = (i + duration / 2) % period;
+				const landingBeatB = (bi + duration / 2) % period;
+				const mB = 1 - m;
+				if (landing[m][landingBeatA])
+					continue;
+				landing[m][landingBeatA] = 1;
+				if (landing[mB][landingBeatB]) {
+					landing[m][landingBeatA] = 0;
+					continue;
+				}
+				landing[mB][landingBeatB] = 1;
+				grid[0][i] = { height, target: m == 0 ? null : 1, marker: marker(0, m, i, duration) };
+				grid[1][bi] = { height, target: mB == 1 ? null : 0, marker: marker(1, mB, bi, duration) };
+				sum = newSum;
+				yield* fillSymmetric(i + 1);
+				sum -= 2 * duration;
+				landing[m][landingBeatA] = 0;
+				landing[mB][landingBeatB] = 0;
+			}
+		}
+		grid[0][i] = null;
+		grid[1][bi] = null;
+	}
+
+	function* fill(slot) {
+		ops += 1;
+		if (ops % 1000 == 0)
+			yield; // need to yield regularly so we have a chance to switch to the ui thread from time to time
+
+		if (slot == nSlots) {
+			yield* finalize();
+			return;
+		}
+
+		const i = Math.floor(slot / nLayers); // beat
+		const k = slot % nLayers;             // layer
+		const remaining = nSlots - slot - 1;
+		for (const duration of durationChoices[k]) {
+			const newSum = sum + duration;
+			if (newSum + remaining * minDuration > targetSum || newSum + remaining * maxDuration < targetSum)
+				continue;
+			const height = duration / rotations[k];
+			if (duration == 0) {
+				grid[k][i] = { height, target: null, marker: '' };
+				sum = newSum;
+				yield* fill(slot + 1);
+				sum -= duration;
+				continue;
+			}
+			for (let m = 0; m < nLayers; m++) {
+				const landingBeat = (i + duration / 2) % period;
+				if (landing[m][landingBeat])
+					continue;
+				landing[m][landingBeat] = 1;
+				grid[k][i] = { height, target: m == k ? null : m, marker: marker(k, m, i, duration) };
+				sum = newSum;
+				yield* fill(slot + 1);
+				sum -= duration;
+				landing[m][landingBeat] = 0;
+			}
+		}
+		grid[k][i] = null;
+	}
+
+	if (symmetric) {
+		// juggler b may start at any offset (duplicates are deduped by canonic form)
+		for (symmetricShift = 0; symmetricShift < period; symmetricShift++)
+			yield* fillSymmetric(0);
+	} else {
+		yield* fill(0);
+	}
+}
+
+}
+
+export {
+	defaultLayerHands,
+	layerHandsString,
+	parseLayerHands,
+	LAYER_CHARS,
+};

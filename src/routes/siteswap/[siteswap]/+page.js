@@ -4,15 +4,21 @@ export async function load({ url, params }) {
 	let nJugglers = parseInt(url.searchParams.get('jugglers'));
 	if (!nJugglers)
 		nJugglers = defaults.nJugglers;
-	let handsInput = url.searchParams.get('hands');
-	const limbs = hands2limbs(handsInput, nJugglers);
-	if (limbs)
-		handsInput = limbs2hands(limbs);
+	// layered (sync) patterns have one siteswap/hands input per layer, joined with '.'
+	const siteswapInputs = (params.siteswap == '-' ? '' : params.siteswap).split('.');
+
+	const handsInputs = (url.searchParams.get('hands') || '').split('.').map(handsInput => {
+		const limbs = hands2limbs(handsInput, nJugglers);
+		return limbs ? limbs2hands(limbs) : (handsInput || '');
+	});
+	while (handsInputs.length < siteswapInputs.length)
+		handsInputs.push('');
+	handsInputs.length = siteswapInputs.length;
 
 	return {
-		siteswapInput: params.siteswap == '-' ? '' : params.siteswap,
+		siteswapInputs,
 		nJugglers,
-		handsInput,
+		handsInputs,
 		fullscreen: parseInt(url.searchParams.get('fullscreen')),
 	};
 }

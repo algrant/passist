@@ -9,6 +9,8 @@ export function load({ url, params }) {
 		if (val) {
 			if (['include', 'exclude'].includes(key)) {
 				props[key] = val;
+			} else if (key == 'symmetric') {
+				props[key] = val == '1' || val == 'true';
 			} else {
 				const valInt = parseInt(val);
 				if (!isNaN(valInt))

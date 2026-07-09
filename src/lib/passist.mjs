@@ -12,6 +12,8 @@ const defaults = {
 		maxThrow: 10,
 		minThrow: 2,
 		nJugglers: 2,
+		nLayers: 1,
+		symmetric: false,
 		include: '',
 		exclude: '3 5',
 	},
@@ -27,6 +29,14 @@ function U(path, query)
 	return path + (queryPart ? '?' + queryPart : '');
 }
 
+// layered (sync) patterns have one siteswap/hands input per layer, joined with '.'
+function siteswapLayers(siteswapInput)
+{
+	if (Array.isArray(siteswapInput))
+		return siteswapInput.map(s => String(s));
+	return (typeof siteswapInput === 'string') ? siteswapInput.split('.') : null;
+}
+
 function siteswapUrl(p)
 {
 	const query = {
@@ -34,10 +44,15 @@ function siteswapUrl(p)
 	};
 	if (p.fullscreen)
 		query.fullscreen = 1;
-	if (p.handsInput)
-		query.hands = p.handsInput.replace(/[^a-z]+/gi, '-');
-	const url = U('/siteswap/' + ((typeof p.siteswapInput === 'string') ? (p.siteswapInput.replace(/[^0-9a-zA-Z]+/g, '') || '-') : ''), query);
-	return url;
+
+	const handsLayers = Array.isArray(p.handsInput) ? p.handsInput : [p.handsInput];
+	if (handsLayers.some(hands => hands))
+		query.hands = handsLayers.map(hands => (hands || '').replace(/[^a-z]+/gi, '-')).join('.');
+
+	const layers = siteswapLayers(p.siteswapInput);
+	const path = layers === null ? '' :
+		(layers.map(s => s.replace(/[^0-9a-zA-Z]+/g, '')).join('.').replace(/^\.+$/, '') || '-');
+	return U('/siteswap/' + path, query);
 }
 
 function siteswapAlternativesUrl(p)
@@ -51,6 +66,8 @@ const siteswapGeneratorKeys = {
 		maxThrow: 'max_throw',
 		minThrow: 'min_throw',
 		nJugglers: 'jugglers',
+		nLayers: 'layers',
+		symmetric: 'symmetric',
 		include: 'include',
 		exclude: 'exclude',
 };

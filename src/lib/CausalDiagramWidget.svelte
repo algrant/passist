@@ -3,7 +3,22 @@
 <script>
 	export let jif;
 	export let startConfigurations;
+	export let layered = false; // simultaneous throws: one line per layer instead of one per juggler
 	export let steps = jif.repetition.period;
+
+	// stroke per juggler, left hands get a tinted fill of the same colour
+	const jugglerColors = [
+		'#343a40', // dark slate
+		'#c0392b', // red
+		'#1971c2', // blue
+		'#2f9e44', // green
+		'#e8590c', // orange
+		'#9c36b5', // purple
+		'#f08c00', // amber
+		'#0ca678', // teal
+		'#495057', // gray
+	];
+	const layerChars = 'abcdefghi';
 
 	let jugglers = {};
 	const xoff = 55;
@@ -13,6 +28,7 @@
 	const r = 13
 	let nJugglers;
 	let nLines;
+	let lineLabels = [];
 	let width, height;
 	let nodes = {};
 	const arrowLength = 20;
@@ -62,30 +78,47 @@
 
 $: {
 		nJugglers = jif.jugglers.length;
-		dx = 70 / jif.timeStretchFactor;
+		dx = layered ? 35 : 70 / jif.timeStretchFactor;
 
-		nLines = nJugglers;
+		const throws = jif.throws ? jif.throws : [];
+
+		if (layered) {
+			// one line per layer, node colour shows the juggler, fill shade the hand
+			nLines = 1 + Math.max(0, ...throws.map(t => t.layer || 0));
+			lineLabels = Array.from({ length: nLines }, (_, i) => ({ name: layerChars[i] }));
+		} else {
+			nLines = nJugglers;
+			lineLabels = [];
+		}
+
+		// causal arrows point at the throw forced by the catch: one hand cycle before landing
+		const limbGap = jif.limbs.map((limb, limbId) => {
+			const nThrows = throws.filter(t => t.from == limbId).length;
+			return nThrows ? jif.repetition.period / nThrows : 2 * jif.timeStretchFactor;
+		});
+
 		width = steps * dx + 50;
 		height = (nLines - (nLines > 1 ? 1 : 1.4)) * dy + 2 * yoff;
 
 		nodes = [];
-		const throws = jif.throws ? jif.throws : [];
 		for (let i = 0; i < steps; i++) {
 			const th = throws[i % throws.length];
 			const time = th.time + Math.floor(i / throws.length) * jif.repetition.period;
 			const fromLimb = jif.limbs[th.from];
 			const isLeft = fromLimb.type && fromLimb.type.match(/left/);
 
-			const fromLine = jif.limbs[th.from].juggler;
-			const toLine = jif.limbs[th.to].juggler;
+			const fromLine = layered ? (th.layer || 0) : jif.limbs[th.from].juggler;
+			const toLine = layered ? (th.targetLayer !== undefined ? th.targetLayer : th.layer || 0) : jif.limbs[th.to].juggler;
 
+			const color = jugglerColors[fromLimb.juggler % jugglerColors.length];
 			nodes.push({
 				r: r,
 				x: x(time),
 				y: y(fromLine),
 				class: isLeft ? 'left' : 'right',
+				style: layered ? `stroke:${color}; fill:${isLeft ? color : 'white'}; fill-opacity:${isLeft ? 0.25 : 1}` : '',
 				label: th.label,
-				arrow: arrow(time, th.duration - 2 * jif.timeStretchFactor, fromLine, toLine), // for ladder diagram: don't subtract 2 * nJugglers
+				arrow: arrow(time, th.duration - (layered ? limbGap[th.to] : 2 * jif.timeStretchFactor), fromLine, toLine), // for ladder diagram: don't subtract 2 * nJugglers
 			});
 		}
 		nodes = nodes; // update svelte state
@@ -127,7 +160,27 @@ $: {
 		fill=none
 	/>
 
-{#if startConfigurations}
+{#if layered}
+	{#each lineLabels as lineLabel, i}
+		<text
+			x=10
+			y={yoff + 7 + i * dy}
+			font-size=18
+			stroke-width=0px
+		>{lineLabel.name}</text>
+	{/each}
+	{#if startConfigurations}
+		{#each startConfigurations as j, i}
+			<text
+				x={10 + i * 70}
+				y=25
+				font-size=16
+				stroke-width=0px
+				fill={jugglerColors[i % jugglerColors.length]}
+			>{j.name} {j.startProps['left hand'] || 0}|{j.startProps['right hand'] || 0}</text>
+		{/each}
+	{/if}
+{:else if startConfigurations}
 	{#each startConfigurations as j, i}
 		<text
 			x=10
@@ -161,6 +214,7 @@ $: {
 			cy={n.y}
 			r={n.r}
 			class={n.class}
+			style={n.style}
 			stroke=black
 			stroke-width=2
 		/>

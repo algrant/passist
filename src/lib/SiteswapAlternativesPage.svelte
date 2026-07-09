@@ -20,6 +20,19 @@
 	let cloze;
 	let splittable = false;
 
+	// SiteswapInput works on one input per (sync) layer, this page is vanilla-only
+	let siteswapInputs = [siteswapInput];
+	$: syncFromProp(siteswapInput);
+	$: syncToProp(siteswapInputs);
+	function syncFromProp(value) {
+		if (siteswapInputs[0] !== value)
+			siteswapInputs = [value];
+	}
+	function syncToProp(inputs) {
+		if (siteswapInput !== inputs[0])
+			siteswapInput = inputs[0];
+	}
+
 	function onSiteswapChange() {
 		strippedInput = String(siteswapInput).replace(/[^0-9a-zA-Z]/g, '').toLowerCase();
 		siteswap = new Siteswap(strippedInput);
@@ -134,11 +147,12 @@ $:  onSiteswapChange(siteswapInput, nJugglers);
 
 <div class="pure-form form-inline">
 	<SiteswapInput
-		bind:siteswapInput
+		bind:siteswapInputs
 		bind:nJugglers
 		bind:siteswapValid
 		idPrefix=animation
 		showHandOrderInput={false}
+		allowLayers={false}
 	/>
 	<InputField
 		bind:value={nProps}
