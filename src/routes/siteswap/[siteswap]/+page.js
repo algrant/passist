@@ -8,6 +8,9 @@ export async function load({ url, params }) {
 	const siteswapInputs = (params.siteswap == '-' ? '' : params.siteswap).split('.');
 
 	const handsInputs = (url.searchParams.get('hands') || '').split('.').map(handsInput => {
+		// ghost slots ('_') are not vanilla hands, keep them verbatim
+		if ((handsInput || '').includes('_'))
+			return handsInput.replace(/[^a-zA-Z_]+/g, ' ').trim();
 		const limbs = hands2limbs(handsInput, nJugglers);
 		return limbs ? limbs2hands(limbs) : (handsInput || '');
 	});

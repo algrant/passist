@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString } from '../src/lib/layeredsiteswap.mjs';
+import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts } from '../src/lib/layeredsiteswap.mjs';
 import Jif from '../src/lib/jif.mjs';
 
 test('box parses and validates', () => {
@@ -256,6 +256,52 @@ test('prechac swap keeps the symmetry', () => {
 	assert.is(swapped.isValid(), true);
 	assert.is(swapped.nProps, 7); // prop count preserved
 	assert.equal(swapped.symmetricShifts(), [2]); // still symmetric
+});
+
+test('ghost hands parse', () => {
+	const parsed = parseLayerHands(['Ar _ Al _', '_ Br _ Bl'], 2, 2);
+	assert.is(parsed.valid, true);
+	assert.equal(parsed.layerLimbs, [[0, null, 1, null], [null, 2, null, 3]]);
+	assert.equal(parsed.units, [2, 2]); // ghosts don't count as hands
+
+	assert.is(parseLayerHands(['_ _'], 1, 1).valid, false);  // ghosts only
+	assert.is(parseLayerHands(['Ar _x Al'], 1, 1).valid, false); // stray characters
+});
+
+test('ghost slots must not throw', () => {
+	const parsed = parseLayerHands(['Ar _ Al _'], 1, 1);
+	assert.is(ghostThrowConflicts(new LayeredSiteswap(['4040'], parsed.units), parsed.layerLimbs), false);
+	assert.is(ghostThrowConflicts(new LayeredSiteswap(['4440'], parsed.units), parsed.layerLimbs), true);
+});
+
+test('four-handed siteswap feed with ghost hands', () => {
+	// seven club one-count feed: A on even beats at four-handed tempo,
+	// B and C alternate the odd beats
+	const layers = ['7c07b07c07b0', '07a0007a00', '0007a0007a'];
+	const hands = ['Ar _ Al _', '_ Br _ _ _ Bl _ _', '_ _ _ Cr _ _ _ Cl'];
+	const parsed = parseLayerHands(hands, 3, 3);
+	assert.is(parsed.valid, true);
+	assert.equal(parsed.units, [2, 2, 2]);
+
+	const ls = new LayeredSiteswap(layers, parsed.units);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 7);
+	assert.is(ghostThrowConflicts(ls, parsed.layerLimbs), false);
+
+	const jif = ls.toJif({
+		jugglers: [{}, {}, {}],
+		limbs: parsed.limbs,
+		layerLimbs: parsed.layerLimbs,
+		props: [],
+	});
+	assert.is(jif.timeStretchFactor, 4); // a 7 flies like a local 3.5
+	// one prop orbit threads all eight throwing slots (28 beats), so the
+	// jif expands to lcm(8, 28) = 56 beats for the animation
+	assert.is(jif.throws.length, 56);
+
+	const completed = Jif.complete(jif);
+	assert.equal(completed.warnings, []);
+	assert.is(completed.jif.props.length, 7);
 });
 
 function gen(params, expected) {

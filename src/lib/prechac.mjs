@@ -150,8 +150,12 @@ function passistToPrechac(layered, limbs, layerLimbs, nJugglers)
 
 	const jugglerAt = (layer, beat) => {
 		const rotation = layerLimbs[layer];
-		return limbs[rotation[((beat % rotation.length) + rotation.length) % rotation.length]].juggler;
+		const limbId = rotation[((beat % rotation.length) + rotation.length) % rotation.length];
+		return limbId === null ? null : limbs[limbId].juggler;
 	};
+	// ghost slots put a layer outside the canonical prechac shape
+	if (layerLimbs.some(rotation => rotation.some(limbId => limbId === null)))
+		return null;
 
 	let shared = null;
 	for (let j = 0; j < nJugglers; j++) {

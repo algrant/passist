@@ -55,9 +55,10 @@
 			selected = null;
 		}
 
-		prechacThrows = layered && nJugglers > 1 ? passistToPrechac(layered, limbs, layerLimbs, nJugglers) : null;
+		const hasGhosts = layerLimbs && layerLimbs.some(rotation => rotation && rotation.some(limbId => limbId === null));
+		prechacThrows = layered && nJugglers > 1 && !hasGhosts ? passistToPrechac(layered, limbs, layerLimbs, nJugglers) : null;
 		prechacMode = prechacThrows !== null && !editLayers;
-		symmetricShift = layered && !prechacMode ? layered.prechacShift() : null;
+		symmetricShift = layered && !prechacMode && !hasGhosts ? layered.prechacShift() : null;
 		symmetricMode = symmetricShift !== null && !editLayers;
 
 		if (layered && prechacMode) {
@@ -85,13 +86,18 @@
 		} else if (layered) {
 			rows = layered.layers.map((tokens, k) => ({
 				label: LAYER_CHARS[k],
-				cells: tokens.map((token, i) => ({
-					layer: k,
-					beat: i,
-					label: LayeredSiteswap.tokenToString(token, k, layered.nLayers),
-					up: layered.prechacThis(k, i, 1) !== null,
-					down: layered.prechacThis(k, i, -1) !== null,
-				})),
+				cells: tokens.map((token, i) => {
+					const rotation = layerLimbs && layerLimbs[k];
+					const ghost = rotation && rotation.length && rotation[i % rotation.length] === null;
+					return {
+						layer: k,
+						beat: i,
+						ghost,
+						label: ghost ? '·' : LayeredSiteswap.tokenToString(token, k, layered.nLayers),
+						up: !ghost && layered.prechacThis(k, i, 1) !== null,
+						down: !ghost && layered.prechacThis(k, i, -1) !== null,
+					};
+				}),
 			}));
 		} else if (siteswap) {
 			const localRows = siteswap.localPositions(nJugglers);
@@ -165,6 +171,7 @@
 	}
 	button.throw:hover { background:#f0f4f8 }
 	button.throw.selected { background:#007bff; color:#fff; border-color:#007bff }
+	button.throw.ghost { visibility:visible; border-color:transparent; background:none; color:#adb5bd; cursor:default }
 	.hint { color:#8a949e; font-size:0.75em; margin:0 0 0.2em 0 }
 	.hint a { color:#007bff; cursor:pointer }
 </style>
@@ -202,7 +209,9 @@
 					<button
 						class=throw
 						class:selected={selected && selected.layer == cell.layer && selected.beat == cell.beat}
-						title="swap landing sites: select two throws"
+						class:ghost={cell.ghost}
+						disabled={cell.ghost}
+						title={cell.ghost ? 'ghost slot: nobody throws here' : 'swap landing sites: select two throws'}
 						on:click={e => clickThrow(cell)}
 					>{@html cell.label}</button>
 					<button

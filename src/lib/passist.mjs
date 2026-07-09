@@ -47,7 +47,7 @@ function siteswapUrl(p)
 
 	const handsLayers = Array.isArray(p.handsInput) ? p.handsInput : [p.handsInput];
 	if (handsLayers.some(hands => hands))
-		query.hands = handsLayers.map(hands => (hands || '').replace(/[^a-z]+/gi, '-')).join('.');
+		query.hands = handsLayers.map(hands => (hands || '').replace(/[^a-z_]+/gi, '-')).join('.');
 
 	const layers = siteswapLayers(p.siteswapInput);
 	const path = layers === null ? '' :

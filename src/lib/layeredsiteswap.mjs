@@ -93,9 +93,14 @@ function layerHandsString(descs)
 /**
  * parse per-layer hands inputs (e.g. ['Ar Al', 'Br Bl']), empty inputs get defaults
  *
+ * a '_' is a ghost slot: the layer has no thrower on that beat (used for
+ * patterns where a juggler's hands cycle slower than the beat grid, e.g.
+ * four-handed siteswap feeds)
+ *
  * returns:
  *  limbs:      global limb list for jif
  *  layerLimbs: per layer the hand rotation as indices into limbs
+ *              (null entries are ghost slots)
  *  units:      per layer the height unit (hands per juggler in the rotation)
  *  valid:      false on malformed input, unknown jugglers, duplicates within
  *              a layer, a rotation not evenly shared between its jugglers,
@@ -108,26 +113,34 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 
 	const layerDescs = [];
 	for (let k = 0; k < nLayers; k++) {
-		const input = (handsInputs && handsInputs[k] ? String(handsInputs[k]) : '').replace(/[^a-z]/gi, '').toUpperCase();
+		const input = (handsInputs && handsInputs[k] ? String(handsInputs[k]) : '').replace(/[^a-z_]/gi, '').toUpperCase();
 		let descs = defaults[k];
 		if (!input) {
 			if (!descs.length)
 				valid = false; // more layers than hands
-		} else if ((input.length % 2) || !input.match(/^(.(R|L))*$/i)) {
-			valid = false;
 		} else {
-			descs = [];
-			const seen = {};
-			for (let i = 0; i < input.length / 2; i++) {
-				const def = input.slice(i * 2, i * 2 + 2);
-				const juggler = def.charCodeAt(0) - 65;
-				if (seen[def] || juggler >= nJugglers)
-					valid = false;
-				seen[def] = true;
-				descs.push({
-					juggler,
-					type: { R: 'right', L: 'left' }[def[1]] + ' hand',
-				});
+			const tokens = input.match(/[A-Z][RL]|_/g) || [];
+			if (tokens.join('') != input) {
+				valid = false;
+			} else {
+				descs = [];
+				const seen = {};
+				for (const def of tokens) {
+					if (def == '_') {
+						descs.push(null); // ghost slot
+						continue;
+					}
+					const juggler = def.charCodeAt(0) - 65;
+					if (seen[def] || juggler >= nJugglers)
+						valid = false;
+					seen[def] = true;
+					descs.push({
+						juggler,
+						type: { R: 'right', L: 'left' }[def[1]] + ' hand',
+					});
+				}
+				if (!descs.some(desc => desc))
+					valid = false; // ghosts only
 			}
 		}
 		layerDescs.push(descs);
@@ -136,6 +149,8 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 	const limbs = [];
 	const limbIndex = {};
 	const layerLimbs = layerDescs.map(descs => descs.map(desc => {
+		if (!desc)
+			return null;
 		const key = desc.juggler + '|' + desc.type;
 		if (!(key in limbIndex)) {
 			limbIndex[key] = limbs.length;
@@ -147,9 +162,10 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 	// heights are read per juggler: every juggler must contribute the same
 	// number of hands to the rotation
 	const units = layerDescs.map(descs => {
-		if (!descs.length)
+		const real = descs.filter(desc => desc);
+		if (!real.length)
 			return 1;
-		const unit = descs.length / new Set(descs.map(desc => desc.juggler)).size;
+		const unit = real.length / new Set(real.map(desc => desc.juggler)).size;
 		if (!Number.isInteger(unit))
 			valid = false;
 		return Number.isInteger(unit) ? unit : 1;
@@ -164,6 +180,8 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 				if (!rotation.length)
 					continue;
 				const limb = rotation[i % rotation.length];
+				if (limb === null)
+					continue;
 				if (used[limb])
 					valid = false;
 				used[limb] = true;
@@ -172,6 +190,26 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 	}
 
 	return { limbs, layerLimbs, layerDescs, units, valid };
+}
+
+/**
+ * ghost slots must not throw: true if any null rotation entry of
+ * layerLimbs coincides with a nonzero token
+ */
+function ghostThrowConflicts(layered, layerLimbs)
+{
+	if (!layerLimbs)
+		return false;
+	for (let k = 0; k < layered.nLayers; k++) {
+		const rotation = layerLimbs[k];
+		if (!rotation || !rotation.length)
+			continue;
+		for (let i = 0; i < layered.period; i++) {
+			if (rotation[i % rotation.length] === null && layered.token(k, i).height > 0)
+				return true;
+		}
+	}
+	return false;
 }
 
 export default class LayeredSiteswap {
@@ -577,10 +615,13 @@ toJif(options)
 			: this.units.reduce(gcd2),
 	};
 
-	const handsPerJuggler = rotation =>
-		rotation.length / new Set(rotation.map(limbId => limbs[limbId].juggler)).size;
+	const handsPerJuggler = rotation => {
+		const real = rotation.filter(limbId => limbId !== null);
+		return real.length / new Set(real.map(limbId => limbs[limbId].juggler)).size;
+	};
 	if (!this.isValid() || !layerLimbs || layerLimbs.length != this.nLayers
-		|| layerLimbs.some((rotation, k) => !rotation || !rotation.length || handsPerJuggler(rotation) != this.units[k]))
+		|| layerLimbs.some((rotation, k) => !rotation || !rotation.length || handsPerJuggler(rotation) != this.units[k])
+		|| ghostThrowConflicts(this, layerLimbs))
 		return jif;
 
 	// enough beats for all hand rotations to come around and all prop
@@ -600,11 +641,15 @@ toJif(options)
 				continue;
 			const targetLayer = this.targetLayer(k, i);
 			const targetRotation = layerLimbs[targetLayer];
+			const from = layerLimbs[k][i % layerLimbs[k].length];
+			const to = targetRotation[(i + duration / 2) % targetRotation.length];
+			if (from === null || to === null)
+				continue; // ghost slots never throw or catch
 			const t = {
 				time: 2 * i,
 				duration,
-				from: layerLimbs[k][i % layerLimbs[k].length],
-				to:   targetRotation[(i + duration / 2) % targetRotation.length],
+				from,
+				to,
 				label: LayeredSiteswap.tokenToString(token, k, this.nLayers),
 				layer: k,
 				targetLayer,
@@ -640,14 +685,25 @@ startConfigurations(limbs, layerLimbs)
 				const duration = this.duration(k, i);
 				if (!duration)
 					continue;
+				const limb = layerLimbs[k][i % layerLimbs[k].length];
+				if (limb === null)
+					continue; // ghost slot with a throw: caught by handsValid
 				if (!hasProp[k][i]) {
-					startLimbs[layerLimbs[k][i % layerLimbs[k].length]]++;
+					startLimbs[limb]++;
 					missing--;
 				}
 				hasProp[this.targetLayer(k, i)][i + duration / 2] = true;
 			}
 		}
 	}
+
+	// how many grid beats make one notational local beat: interleaved
+	// jugglers and ghost slots refine the grid, and every juggler reads
+	// heights on the coarse grid (a four-handed 7 is a local 3.5)
+	const refinement = layerLimbs
+		.map((rotation, k) => rotation.length && Number.isInteger(rotation.length / this.units[k])
+			? rotation.length / this.units[k] : 1)
+		.reduce(gcd2);
 
 	const result = [];
 	for (let j = 0; j < nJugglers; j++) {
@@ -656,7 +712,10 @@ startConfigurations(limbs, layerLimbs)
 			const beatThrows = [];
 			for (let k = 0; k < this.nLayers; k++) {
 				const rotation = layerLimbs[k];
-				const fromLimb = limbs[rotation[i % rotation.length]];
+				const fromLimbId = rotation[i % rotation.length];
+				if (fromLimbId === null)
+					continue; // ghost slot
+				const fromLimb = limbs[fromLimbId];
 				if (fromLimb.juggler != j)
 					continue;
 				const token = this.token(k, i);
@@ -664,7 +723,8 @@ startConfigurations(limbs, layerLimbs)
 				let desc = '';
 				if (duration > 0) {
 					const targetRotation = layerLimbs[this.targetLayer(k, i)];
-					const toLimb = limbs[targetRotation[(i + duration / 2) % targetRotation.length]];
+					const toLimbId = targetRotation[(i + duration / 2) % targetRotation.length];
+					const toLimb = toLimbId === null ? fromLimb : limbs[toLimbId];
 					if (fromLimb.juggler != toLimb.juggler) {
 						if (nJugglers > 2)
 							desc += jugglerName(toLimb.juggler);
@@ -672,12 +732,10 @@ startConfigurations(limbs, layerLimbs)
 						desc = '<sub>' + desc + '</sub>';
 					}
 				}
-				// interleaved jugglers read their own local heights
-				const interleaved = rotation.length / this.units[k];
-				const localHeight = token.height / interleaved;
+				const localHeight = token.height / refinement;
 				beatThrows.push({
 					height: token.height,
-					siteswap: interleaved > 1
+					siteswap: refinement > 1
 						? String(Number.isInteger(localHeight) ? localHeight : Math.round(localHeight * 100) / 100)
 						: LayeredSiteswap.tokenToString(token, k, this.nLayers),
 					desc,
@@ -928,5 +986,6 @@ export {
 	defaultLayerHands,
 	layerHandsString,
 	parseLayerHands,
+	ghostThrowConflicts,
 	LAYER_CHARS,
 };
