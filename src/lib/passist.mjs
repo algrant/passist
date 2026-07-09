@@ -82,6 +82,37 @@ function siteswapGeneratorUrl(p)
 	return U('/siteswap-generator', urlParams);
 }
 
+const prechacDefaults = {
+	nJugglers: 2,
+	objects: '7',
+	lengths: '3',
+	maxThrow: 4.5,
+	passesMin: 1,
+	passesMax: 8,
+	maxResults: 42,
+};
+
+// url keys as prechacthis used them
+const prechacKeys = {
+		nJugglers: 'persons',
+		objects: 'objects',
+		lengths: 'lengths',
+		maxThrow: 'max',
+		passesMin: 'passesmin',
+		passesMax: 'passesmax',
+		maxResults: 'results',
+};
+
+function prechacUrl(p)
+{
+	const urlParams = {};
+	for (const [key, urlKey] of Object.entries(prechacKeys)) {
+		if (p.hasOwnProperty(key))
+			urlParams[urlKey] = p[key];
+	}
+	return U('/prechac', urlParams);
+}
+
 function jugglerName(i)
 {
 	return String.fromCharCode(65 + i);
@@ -154,6 +185,9 @@ export {
 	siteswapAlternativesUrl,
 	siteswapGeneratorKeys,
 	siteswapGeneratorUrl,
+	prechacDefaults,
+	prechacKeys,
+	prechacUrl,
 	jugglerName,
 	hands2limbs,
 	limbs2hands,

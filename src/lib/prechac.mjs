@@ -1,0 +1,209 @@
+'use strict';
+
+import Siteswap from './siteswap.mjs';
+import { LAYER_CHARS } from './layeredsiteswap.mjs';
+
+/*
+ * port of the prechacthis generation engine
+ * (github.com/prechac/prechacthis, src/pl/siteswap_engine.pl)
+ *
+ * a pattern is the shared local sequence of nJugglers jugglers, each
+ * juggler period/nJugglers beats behind the previous one; a throw is
+ *   { num, index }
+ * with a height of num/nJugglers beats, index naming the catching
+ * juggler relative to the thrower (0 = self)
+ *
+ * generation: choose a permutation of landing sites, derive the lowest
+ * base throws, then distribute the missing objects - every unit added
+ * to a throw raises it by period/nJugglers beats and passes it one
+ * juggler further, adding exactly one object to the pattern
+ */
+
+function gcd(a, b)
+{
+	return b ? gcd(b, a % b) : a;
+}
+
+/**
+ * "3.5p 3 3" - fractional heights are rounded to two decimals,
+ * passes to jugglers further away get their index appended (p2, p3, ...)
+ */
+function prechacToString(throws, nJugglers)
+{
+	return throws.map(t => {
+		const height = t.num / nJugglers;
+		const shown = Number.isInteger(height) ? height : Math.round(height * 100) / 100;
+		const pass = t.index ? 'p' + (nJugglers > 2 && t.index != 1 ? t.index : '') : '';
+		return shown + pass;
+	}).join(' ');
+}
+
+/**
+ * express a prechac pattern in passist's world:
+ * - integer juggler spacing (period divisible by jugglers): layered
+ *   siteswap, one juggler per layer, shifted by period/nJugglers
+ * - period coprime with jugglers: global vanilla siteswap
+ * returns the siteswap path string (dotted for layers) or null
+ */
+function prechacToPassist(throws, nJugglers)
+{
+	const period = throws.length;
+	if (nJugglers == 1 || period % nJugglers == 0) {
+		const nLayers = nJugglers;
+		if (nLayers == 1)
+			return throws.every(t => t.num <= 35) ? Siteswap.heightsToString(throws.map(t => t.num)) : null;
+		const shift = period / nJugglers;
+		const grid = Array.from({ length: nLayers }, () => new Array(period));
+		for (let k = 0; k < nLayers; k++) {
+			for (let i = 0; i < period; i++) {
+				const t = throws[i];
+				const height = t.num / nJugglers;
+				if (!Number.isInteger(height) || height > 9)
+					return null;
+				const target = (k + t.index) % nLayers;
+				const marker = target == k ? '' : (nLayers == 2 ? 'p' : LAYER_CHARS[target]);
+				grid[k][(i + k * shift) % period] = height + marker;
+			}
+		}
+		return grid.map(tokens => tokens.join('')).join('.');
+	}
+	if (gcd(period, nJugglers) == 1) {
+		const global = new Array(period);
+		for (let i = 0; i < period; i++) {
+			if (throws[i].num > 35)
+				return null;
+			global[(nJugglers * i) % period] = throws[i].num;
+		}
+		return Siteswap.heightsToString(global);
+	}
+	return null;
+}
+
+function patternKey(throws)
+{
+	return throws.map(t => t.num + ':' + t.index).join(',');
+}
+
+function isCanonic(throws)
+{
+	const period = throws.length;
+	const key = patternKey(throws);
+	for (let s = 1; s < period; s++) {
+		if (patternKey(throws.slice(s).concat(throws.slice(0, s))) > key)
+			return false;
+	}
+	// reject repetitions of a smaller period
+	for (let p = 1; p < period; p++) {
+		if (period % p)
+			continue;
+		if (throws.every((t, i) => t.num == throws[i % p].num && t.index == throws[i % p].index))
+			return false;
+	}
+	return true;
+}
+
+/*
+ * generate prechac patterns
+ * params:
+ *  nJugglers  number of jugglers
+ *  nObjects   total number of objects
+ *  period     local period
+ *  maxThrow   maximal local throw height (may be fractional, e.g. 4.5)
+ *  passesMin  minimal number of passes (ignored for one juggler)
+ *  passesMax  maximal number of passes (null: no limit)
+ *
+ * yields { throws, prechac, passist } (and undefined regularly to let the
+ * ui breathe)
+ */
+function* generatePrechac(params)
+{
+	const nJugglers = Math.max(1, Math.min(9, parseInt(params.nJugglers) || 1));
+	const nObjects = Math.max(1, Math.min(35, parseInt(params.nObjects) || 0));
+	const period = Math.max(1, Math.min(8, parseInt(params.period) || 0));
+	const maxNum = Math.round(Math.max(1, Math.min(35, parseFloat(params.maxThrow) || 0)) * nJugglers);
+	const passesMin = nJugglers > 1 ? Math.max(0, parseInt(params.passesMin) || 0) : 0;
+	const passesMax = params.passesMax === null || params.passesMax === undefined || params.passesMax === ''
+		? period : Math.max(0, parseInt(params.passesMax));
+
+	const sites = new Array(period).fill(0);
+	const siteUsed = new Array(period).fill(false);
+	const throws = Array.from({ length: period }, () => ({ num: 0, index: 0 }));
+	let ops = 0;
+
+	// distribute the missing objects over the base throws
+	function* addObjects(position, missing, passes) {
+		ops += 1;
+		if (ops % 1000 == 0)
+			yield;
+
+		if (position == period) {
+			if (missing == 0 && passes >= passesMin && isCanonic(throws)) {
+				const cloned = throws.map(t => ({ ...t }));
+				yield {
+					throws: cloned,
+					prechac: prechacToString(cloned, nJugglers),
+					passist: prechacToPassist(cloned, nJugglers),
+				};
+			}
+			return;
+		}
+
+		// lowest throw with this landing site: down to (but excluding) -period
+		let base = sites[position] - position;
+		while (base > 0)
+			base -= period;
+		const baseNum = base * nJugglers;
+
+		for (let units = 0; ; units++) {
+			const num = baseNum + units * period;
+			if (num > maxNum || units > missing)
+				break;
+			if (num < 0)
+				continue;
+			const index = units % nJugglers;
+			if (index > 0 && num < nJugglers)
+				continue; // passes are at least a 1
+			const pass = index > 0 ? 1 : 0;
+			if (passes + pass > passesMax)
+				continue;
+			throws[position].num = num;
+			throws[position].index = index;
+			yield* addObjects(position + 1, missing - units, passes + pass);
+		}
+	}
+
+	// choose where each throw lands, then fill in the heights
+	function* chooseSites(position, baseSum) {
+		ops += 1;
+		if (ops % 1000 == 0)
+			yield;
+
+		if (position == period) {
+			// the base throws sum to a multiple of the period, every
+			// unit added later is exactly one object
+			const missing = nObjects - (baseSum * nJugglers) / period;
+			if (missing >= 0)
+				yield* addObjects(0, missing, 0);
+			return;
+		}
+		for (let site = 0; site < period; site++) {
+			if (siteUsed[site])
+				continue;
+			siteUsed[site] = true;
+			sites[position] = site;
+			let base = site - position;
+			while (base > 0)
+				base -= period;
+			yield* chooseSites(position + 1, baseSum + base);
+			siteUsed[site] = false;
+		}
+	}
+
+	yield* chooseSites(0, 0);
+}
+
+export {
+	generatePrechac,
+	prechacToString,
+	prechacToPassist,
+};
