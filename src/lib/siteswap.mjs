@@ -109,6 +109,25 @@ globalInterface(nJugglers)
 }
 
 /*
+ * juggler-local reading order of the global positions: one row per
+ * distinct juggler sequence (gcd(period, jugglers) rows - symmetric
+ * patterns collapse into a single row), heights read as height/jugglers
+ */
+localPositions(nJugglers)
+{
+	function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+	const nRows = gcd(this.period, Math.max(1, nJugglers));
+	const rows = [];
+	for (let j = 0; j < nRows; j++) {
+		const row = [];
+		for (let i = 0; i < this.period / nRows; i++)
+			row.push((j + nJugglers * i) % this.period);
+		rows.push(row);
+	}
+	return rows;
+}
+
+/*
  * the prechacthis operation: one throw plus/minus a full period lands on
  * the same site one cycle later/earlier, adding/removing one prop
  * (for symmetric passing patterns this is the Prechac transform:

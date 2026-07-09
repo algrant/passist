@@ -338,6 +338,7 @@ $:	{
 		<PatternModifiers
 			siteswap={isLayered ? null : siteswap}
 			layered={isLayered ? layered : null}
+			{nJugglers}
 			on:change={onModified}
 		/>
 	{/if}

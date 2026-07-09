@@ -1,5 +1,4 @@
 <script>
-	import Siteswap from '$lib/siteswap.mjs';
 	import LayeredSiteswap from '$lib/layeredsiteswap.mjs';
 	import { LAYER_CHARS } from '$lib/layeredsiteswap.mjs';
 	import { createEventDispatcher } from 'svelte';
@@ -12,8 +11,18 @@
 	// is applied to all jugglers at once, keeping the symmetry
 	export let siteswap = null; // vanilla Siteswap
 	export let layered = null;  // LayeredSiteswap
+	export let nJugglers = 1;
 
 	const dispatch = createEventDispatcher();
+
+	// vanilla patterns are edited in juggler-local prechac reading:
+	// heights/jugglers, fractional values are passes
+	function localLabel(height) {
+		const local = height / nJugglers;
+		const shown = Number.isInteger(local) ? local : Math.round(local * 100) / 100;
+		const index = height % nJugglers;
+		return shown + (index ? 'p' + (nJugglers > 2 && index != 1 ? index : '') : '');
+	}
 
 	let selected = null;
 	let editLayers = false;
@@ -55,16 +64,17 @@
 				})),
 			}));
 		} else if (siteswap) {
-			rows = [{
-				label: '',
-				cells: siteswap.heights.map((height, i) => ({
-					layer: 0,
-					beat: i,
-					label: Siteswap.heightToChar(height),
-					up: siteswap.prechacThis(i, 1) !== null,
-					down: siteswap.prechacThis(i, -1) !== null,
+			const localRows = siteswap.localPositions(nJugglers);
+			rows = localRows.map((positions, j) => ({
+				label: localRows.length > 1 ? String.fromCharCode(65 + j) : '',
+				cells: positions.map(position => ({
+					layer: j,
+					beat: position,
+					label: localLabel(siteswap.heights[position]),
+					up: siteswap.prechacThis(position, 1) !== null,
+					down: siteswap.prechacThis(position, -1) !== null,
 				})),
-			}];
+			}));
 		} else {
 			rows = [];
 		}
@@ -124,6 +134,9 @@
 <div class=modifiers>
 	<p class=hint title="modifiers in the spirit of prechacthis">
 		▲▼ props more/less &nbsp;·&nbsp; click two throws to swap their landing sites
+		{#if siteswap && nJugglers > 1}
+			&nbsp;·&nbsp; local view
+		{/if}
 		{#if symmetricMode}
 			&nbsp;·&nbsp; symmetric: all jugglers at once
 			<!-- svelte-ignore a11y-invalid-attribute -->

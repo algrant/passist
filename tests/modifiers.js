@@ -30,4 +30,14 @@ test('swapThrows: exchange landing sites', () => {
 	assert.is(new Siteswap('531').swapThrows(1, 1), null); // same throw
 });
 
+test('localPositions: juggler-local reading order', () => {
+	// symmetric pattern: a single local row visiting every position
+	const why = new Siteswap('86277');
+	assert.equal(why.localPositions(2), [[0, 2, 4, 1, 3]]);
+	// solo: identity
+	assert.equal(new Siteswap('531').localPositions(1), [[0, 1, 2]]);
+	// non-coprime: one row per distinct juggler sequence
+	assert.equal(new Siteswap('86277786').localPositions(2), [[0, 2, 4, 6], [1, 3, 5, 7]]);
+});
+
 test.run();
