@@ -193,6 +193,35 @@ test('passes marked in start configuration', () => {
 	assert.is(configurations[0].local[1][0].desc, '');
 });
 
+test('prechacThis adds or removes one prop', () => {
+	// vanilla-style layered: +- one full cycle on the same landing site
+	const box = new LayeredSiteswap(['42x', '2x4']);
+	const up = box.prechacThis(0, 0, 1);
+	assert.is(up.toString(), '82x.2x4');
+	assert.is(up.isValid(), true);
+	assert.is(up.nProps, 4);
+
+	const perJuggler = new LayeredSiteswap(['3p3', '3p3'], [2, 2]);
+	const up2 = perJuggler.prechacThis(0, 1, 1);
+	assert.is(up2.toString(), '3p5.3p3');
+	assert.is(up2.isValid(), true);
+	assert.is(up2.nProps, 7);
+	const down = up2.prechacThis(0, 1, -1);
+	assert.is(down.toString(), '3p3.3p3');
+
+	assert.is(box.prechacThis(0, 1, -1), null); // would go below zero
+});
+
+test('swapThrows exchanges landing sites', () => {
+	const box = new LayeredSiteswap(['42x', '2x4']);
+	const swapped = box.swapThrows(0, 0, 1, 1);
+	assert.is(swapped.toString(), '6x2x.2x2x');
+	assert.is(swapped.isValid(), true);
+	assert.is(swapped.nProps, 3); // prop count preserved
+
+	assert.is(box.swapThrows(0, 0, 0, 0), null); // same throw
+});
+
 function gen(params, expected) {
 	const result = Array.from(
 		LayeredSiteswap.generate(params)

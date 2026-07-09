@@ -108,6 +108,43 @@ globalInterface(nJugglers)
 	return result.join('');
 }
 
+/*
+ * the prechacthis operation: one throw plus/minus a full period lands on
+ * the same site one cycle later/earlier, adding/removing one prop
+ * (for symmetric passing patterns this is the Prechac transform:
+ * local height +- period/jugglers, passed one juggler further)
+ * returns a new Siteswap or null
+ */
+prechacThis(position, direction)
+{
+	const height = this.heights[position] + (direction < 0 ? -this.period : this.period);
+	if (height < 0 || height > 35)
+		return null;
+	const heights = this.heights.slice();
+	heights[position] = height;
+	return new Siteswap(heights);
+}
+
+/*
+ * exchange the landing sites of two throws (keeps the pattern valid and
+ * the number of props); returns a new Siteswap or null
+ */
+swapThrows(position1, position2)
+{
+	if (position1 == position2)
+		return null;
+	const diff = position2 - position1;
+	const height1 = this.heights[position2] + diff;
+	const height2 = this.heights[position1] - diff;
+	if (height1 < 0 || height2 < 0 || height1 > 35 || height2 > 35)
+		return null;
+	const heights = this.heights.slice();
+	heights[position1] = height1;
+	heights[position2] = height2;
+	const swapped = new Siteswap(heights);
+	return swapped.isValid() ? swapped : null;
+}
+
 orbits()
 {
 	const visited = [];

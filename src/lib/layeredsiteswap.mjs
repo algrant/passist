@@ -303,6 +303,79 @@ allShifts()
 }
 
 /**
+ * build a new instance with some tokens replaced
+ * changes: array of { layer, beat, token }
+ */
+withTokens(changes)
+{
+	const layers = this.layers.map(tokens => tokens.map(t => ({ ...t })));
+	for (const change of changes)
+		layers[change.layer][change.beat % layers[change.layer].length] = change.token;
+	return new LayeredSiteswap(
+		layers.map((tokens, k) => tokens.map(t => LayeredSiteswap.tokenToString(t, k, this.nLayers)).join('')),
+		this.rotations
+	);
+}
+
+/*
+ * the prechacthis operation: one throw plus/minus a full period lands on
+ * the same site one cycle later/earlier, adding/removing one prop
+ * returns a new LayeredSiteswap or null
+ */
+prechacThis(layer, beat, direction)
+{
+	const token = this.token(layer, beat);
+	const periodUnits = 2 * this.period / this.rotations[layer];
+	if (!Number.isInteger(periodUnits))
+		return null;
+	const height = token.height + (direction < 0 ? -periodUnits : periodUnits);
+	if (height < 0 || height > 9)
+		return null;
+	return this.withTokens([{ layer, beat, token: { ...token, height } }]);
+}
+
+/*
+ * exchange the landing sites of two throws (keeps the pattern valid and
+ * the number of props); returns a new LayeredSiteswap or null
+ */
+swapThrows(layer1, beat1, layer2, beat2)
+{
+	if (layer1 == layer2 && (beat1 % this.layers[layer1].length) == (beat2 % this.layers[layer2].length))
+		return null;
+	const token1 = this.token(layer1, beat1);
+	const token2 = this.token(layer2, beat2);
+	const diff = 2 * (beat2 - beat1); // in time units
+	const duration1 = this.duration(layer2, beat2) + diff;
+	const duration2 = this.duration(layer1, beat1) - diff;
+	const height1 = duration1 / this.rotations[layer1];
+	const height2 = duration2 / this.rotations[layer2];
+	if (height1 < 0 || height2 < 0 || height1 > 9 || height2 > 9)
+		return null;
+	if (!Number.isInteger(height1) || !Number.isInteger(height2))
+		return null;
+
+	const target = (token, ownLayer) => token.target === null ? ownLayer : token.target;
+	const marker = (targetLayer, ownLayer, oldToken) =>
+		targetLayer == ownLayer ? '' : (this.nLayers == 2 ? (oldToken.marker || 'x') : LAYER_CHARS[targetLayer]);
+
+	const target1 = target(token2, layer2);
+	const target2 = target(token1, layer1);
+	const swapped = this.withTokens([
+		{ layer: layer1, beat: beat1, token: {
+			height: height1,
+			target: target1 == layer1 ? null : target1,
+			marker: marker(target1, layer1, token2),
+		} },
+		{ layer: layer2, beat: beat2, token: {
+			height: height2,
+			target: target2 == layer2 ? null : target2,
+			marker: marker(target2, layer2, token1),
+		} },
+	]);
+	return swapped.isValid() ? swapped : null;
+}
+
+/**
  * prop orbits: cycles a prop travels through the (layer, beat) grid,
  * returned as each orbit's cycle length in layer beats
  */

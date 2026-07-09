@@ -1,5 +1,6 @@
 <script>
 	import SiteswapInput from '$lib/SiteswapInput.svelte';
+	import PatternModifiers from '$lib/PatternModifiers.svelte';
 	import CausalDiagramWidget from '$lib/CausalDiagramWidget.svelte';
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
@@ -84,6 +85,10 @@
 			fullscreen: fullscreen,
 		}, p);
 		return siteswapUrl(p);
+	}
+	function onModified(e) {
+		siteswapShift = 0;
+		siteswapInputs = e.detail;
 	}
 	function onFullscreenChange(e) {
 		const url = getUrl({fullscreen: e.detail});
@@ -328,6 +333,14 @@ $:	{
 
 		{siteswapName ? siteswapName : ''}
 	</h2>
+
+	{#if siteswapValid}
+		<PatternModifiers
+			siteswap={isLayered ? null : siteswap}
+			layered={isLayered ? layered : null}
+			on:change={onModified}
+		/>
+	{/if}
 
 	{#if isLayered}
 		<p>
