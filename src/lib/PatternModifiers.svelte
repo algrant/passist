@@ -7,14 +7,20 @@
 	// modifiers in the spirit of prechacthis (github.com/prechac/prechacthis):
 	// arrows add/remove a prop on one throw, clicking two throws swaps
 	// their landing sites
+	// symmetric layered patterns ("prechac land": every juggler plays the
+	// same sequence, shifted) show a single local row and every operation
+	// is applied to all jugglers at once, keeping the symmetry
 	export let siteswap = null; // vanilla Siteswap
 	export let layered = null;  // LayeredSiteswap
 
 	const dispatch = createEventDispatcher();
 
 	let selected = null;
+	let editLayers = false;
 	let lastPattern = '';
 	let rows = [];
+	let symmetricShift = null;
+	let symmetricMode = false;
 
 	$: {
 		const pattern = layered ? layered.toString() : (siteswap ? siteswap.toString() : '');
@@ -23,7 +29,21 @@
 			selected = null;
 		}
 
-		if (layered) {
+		symmetricShift = layered ? layered.prechacShift() : null;
+		symmetricMode = symmetricShift !== null && !editLayers;
+
+		if (layered && symmetricMode) {
+			rows = [{
+				label: '',
+				cells: layered.layers[0].map((token, i) => ({
+					layer: 0,
+					beat: i,
+					label: LayeredSiteswap.tokenToString(token, 0, layered.nLayers),
+					up: layered.prechacTransform(i, 1, symmetricShift) !== null,
+					down: layered.prechacTransform(i, -1, symmetricShift) !== null,
+				})),
+			}];
+		} else if (layered) {
 			rows = layered.layers.map((tokens, k) => ({
 				label: LAYER_CHARS[k],
 				cells: tokens.map((token, i) => ({
@@ -57,9 +77,12 @@
 
 	function upDown(cell, direction) {
 		selected = null;
-		emit(layered
-			? layered.prechacThis(cell.layer, cell.beat, direction)
-			: siteswap.prechacThis(cell.beat, direction));
+		if (layered && symmetricMode)
+			emit(layered.prechacTransform(cell.beat, direction, symmetricShift));
+		else if (layered)
+			emit(layered.prechacThis(cell.layer, cell.beat, direction));
+		else
+			emit(siteswap.prechacThis(cell.beat, direction));
 	}
 
 	function clickThrow(cell) {
@@ -71,9 +94,12 @@
 		selected = null;
 		if (other.layer == cell.layer && other.beat == cell.beat)
 			return;
-		emit(layered
-			? layered.swapThrows(other.layer, other.beat, cell.layer, cell.beat)
-			: siteswap.swapThrows(other.beat, cell.beat));
+		if (layered && symmetricMode)
+			emit(layered.prechacSwap(other.beat, cell.beat, symmetricShift));
+		else if (layered)
+			emit(layered.swapThrows(other.layer, other.beat, cell.layer, cell.beat));
+		else
+			emit(siteswap.swapThrows(other.beat, cell.beat));
 	}
 </script>
 
@@ -91,11 +117,22 @@
 	button.throw:hover { background:#f0f4f8 }
 	button.throw.selected { background:#007bff; color:#fff; border-color:#007bff }
 	.hint { color:#8a949e; font-size:0.75em; margin:0 0 0.2em 0 }
+	.hint a { color:#007bff; cursor:pointer }
 </style>
 
 {#if rows.length}
 <div class=modifiers>
-	<p class=hint title="modifiers in the spirit of prechacthis">▲▼ one prop more/less &nbsp;·&nbsp; click two throws to swap their landing sites</p>
+	<p class=hint title="modifiers in the spirit of prechacthis">
+		▲▼ props more/less &nbsp;·&nbsp; click two throws to swap their landing sites
+		{#if symmetricMode}
+			&nbsp;·&nbsp; symmetric: all jugglers at once
+			<!-- svelte-ignore a11y-invalid-attribute -->
+			(<a href='javascript:;' on:click={e => { editLayers = true; }}>edit layers</a>)
+		{:else if symmetricShift !== null}
+			<!-- svelte-ignore a11y-invalid-attribute -->
+			&nbsp;·&nbsp; (<a href='javascript:;' on:click={e => { editLayers = false; }}>edit symmetrically</a>)
+		{/if}
+	</p>
 	{#each rows as row}
 		<div class=mod-row>
 			<span class=mod-layer-label>{row.label}</span>
@@ -103,7 +140,7 @@
 				<span class=mod-cell>
 					<button
 						disabled={!cell.up}
-						title="one prop more: this throw a full cycle later (prechac up)"
+						title="more props: this throw higher (prechac up)"
 						on:click={e => upDown(cell, 1)}
 					>▲</button>
 					<button
@@ -114,7 +151,7 @@
 					>{@html cell.label}</button>
 					<button
 						disabled={!cell.down}
-						title="one prop less: this throw a full cycle earlier (prechac down)"
+						title="fewer props: this throw lower (prechac down)"
 						on:click={e => upDown(cell, -1)}
 					>▼</button>
 				</span>

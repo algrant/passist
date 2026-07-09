@@ -335,10 +335,10 @@ prechacThis(layer, beat, direction)
 }
 
 /*
- * exchange the landing sites of two throws (keeps the pattern valid and
- * the number of props); returns a new LayeredSiteswap or null
+ * token changes for exchanging the landing sites of two throws,
+ * or null if the exchange is arithmetically impossible
  */
-swapThrows(layer1, beat1, layer2, beat2)
+swapChanges(layer1, beat1, layer2, beat2)
 {
 	if (layer1 == layer2 && (beat1 % this.layers[layer1].length) == (beat2 % this.layers[layer2].length))
 		return null;
@@ -360,7 +360,7 @@ swapThrows(layer1, beat1, layer2, beat2)
 
 	const target1 = target(token2, layer2);
 	const target2 = target(token1, layer1);
-	const swapped = this.withTokens([
+	return [
 		{ layer: layer1, beat: beat1, token: {
 			height: height1,
 			target: target1 == layer1 ? null : target1,
@@ -371,7 +371,114 @@ swapThrows(layer1, beat1, layer2, beat2)
 			target: target2 == layer2 ? null : target2,
 			marker: marker(target2, layer2, token1),
 		} },
-	]);
+	];
+}
+
+/*
+ * exchange the landing sites of two throws (keeps the pattern valid and
+ * the number of props); returns a new LayeredSiteswap or null
+ */
+swapThrows(layer1, beat1, layer2, beat2)
+{
+	const changes = this.swapChanges(layer1, beat1, layer2, beat2);
+	if (!changes)
+		return null;
+	const swapped = this.withTokens(changes);
+	return swapped.isValid() ? swapped : null;
+}
+
+/**
+ * uniform cyclic symmetry ("prechac land"): every layer plays the
+ * previous layer's sequence `shift` beats later, passing one layer
+ * further; returns all shifts that fit (empty if not symmetric)
+ */
+symmetricShifts()
+{
+	if (this.nLayers < 2 || this.parseError || this.period <= 0)
+		return [];
+	if (!this.rotations.every(rotation => rotation == this.rotations[0]))
+		return [];
+	const relativeTarget = (k, i) => {
+		const token = this.token(k, i);
+		return ((token.target === null ? k : token.target) - k + this.nLayers) % this.nLayers;
+	};
+	const shifts = [];
+	for (let s = 0; s < this.period; s++) {
+		let ok = true;
+		for (let k = 0; ok && k < this.nLayers; k++) {
+			const k1 = (k + 1) % this.nLayers;
+			for (let i = 0; ok && i < this.period; i++) {
+				if (this.token(k, i).height != this.token(k1, (i + s) % this.period).height
+					|| relativeTarget(k, i) != relativeTarget(k1, (i + s) % this.period))
+					ok = false;
+			}
+		}
+		if (ok)
+			shifts.push(s);
+	}
+	return shifts;
+}
+
+/**
+ * the shift the symmetric modifiers work with, preferring the prechac
+ * spacing period/nLayers; null if the pattern is not symmetric
+ */
+prechacShift()
+{
+	const shifts = this.symmetricShifts();
+	if (!shifts.length)
+		return null;
+	const prechator = this.period / this.nLayers;
+	if (Number.isInteger(prechator) && shifts.includes(prechator))
+		return prechator;
+	const usable = shifts.filter(s => s > 0 && (s * this.nLayers) % this.period == 0);
+	return usable.length ? usable[0] : shifts[0];
+}
+
+/*
+ * prechac transform in symmetric mode: the same local throw of every
+ * juggler (shift beats apart) gets height +- shift and passes one layer
+ * further/back, adding/removing nLayers*shift/period props
+ * returns a new LayeredSiteswap or null
+ */
+prechacTransform(beat, direction, shift)
+{
+	const changes = [];
+	for (let k = 0; k < this.nLayers; k++) {
+		const kBeat = (beat + k * shift) % this.period;
+		const token = this.token(k, kBeat);
+		const height = token.height + (direction < 0 ? -shift : shift);
+		if (height < 0 || height > 9)
+			return null;
+		const relative = ((token.target === null ? k : token.target) - k + this.nLayers) % this.nLayers;
+		const newRelative = (relative + (direction < 0 ? -1 : 1) + this.nLayers) % this.nLayers;
+		const target = (k + newRelative) % this.nLayers;
+		changes.push({ layer: k, beat: kBeat, token: {
+			height,
+			target: target == k ? null : target,
+			marker: target == k ? '' : (this.nLayers == 2 ? (token.marker || 'p') : LAYER_CHARS[target]),
+		} });
+	}
+	const transformed = this.withTokens(changes);
+	return transformed.isValid() ? transformed : null;
+}
+
+/*
+ * symmetric landing site exchange: the swap of two local throws,
+ * applied to every layer; returns a new LayeredSiteswap or null
+ */
+prechacSwap(beat1, beat2, shift)
+{
+	const changes = [];
+	for (let k = 0; k < this.nLayers; k++) {
+		// beats stay unwrapped so the landing site distance is the same
+		// in every layer (token lookups wrap on their own)
+		const layerChanges = this.swapChanges(k, beat1 + k * shift, k, beat2 + k * shift);
+		if (!layerChanges)
+			return null;
+		changes.push(...layerChanges);
+	}
+	const swapped = this.withTokens(changes);
 	return swapped.isValid() ? swapped : null;
 }
 

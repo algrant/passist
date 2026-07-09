@@ -222,6 +222,42 @@ test('swapThrows exchanges landing sites', () => {
 	assert.is(box.swapThrows(0, 0, 0, 0), null); // same throw
 });
 
+test('symmetric detection', () => {
+	assert.equal(new LayeredSiteswap(['333', '333', '333'], [2, 2, 2]).symmetricShifts(), [0, 1, 2]);
+	assert.is(new LayeredSiteswap(['333', '333', '333'], [2, 2, 2]).prechacShift(), 1); // prefers period/nLayers
+	assert.equal(new LayeredSiteswap(['443p3', '3p344'], [2, 2]).symmetricShifts(), [2]);
+	assert.is(new LayeredSiteswap(['42x', '2x4']).prechacShift(), 1); // the box is symmetric too
+	assert.is(new LayeredSiteswap(['82x', '2x4']).prechacShift(), null);
+});
+
+test('prechac transform hits every juggler at once', () => {
+	// <333|333|333> with the first throw passed one juggler further:
+	// every juggler plays 4b33 locally, one beat apart
+	const threes = new LayeredSiteswap(['333', '333', '333'], [2, 2, 2]);
+	const up = threes.prechacTransform(0, 1, 1);
+	assert.is(up.toString(), '4b33.34c3.334a');
+	assert.is(up.isValid(), true);
+	assert.is(up.nProps, 10);
+	assert.is(up.symmetricShifts().includes(1), true); // still symmetric
+	assert.is(up.prechacTransform(0, -1, 1).toString(), '333.333.333');
+
+	// half-period shift: adds one prop via +2
+	const sym = new LayeredSiteswap(['443p3', '3p344'], [2, 2]);
+	const up2 = sym.prechacTransform(2, 1, 2);
+	assert.is(up2.toString(), '4453.5344');
+	assert.is(up2.isValid(), true);
+	assert.is(up2.nProps, 8);
+});
+
+test('prechac swap keeps the symmetry', () => {
+	const sym = new LayeredSiteswap(['443p3', '3p344'], [2, 2]);
+	const swapped = sym.prechacSwap(0, 1, 2);
+	assert.is(swapped.toString(), '533p3.3p353');
+	assert.is(swapped.isValid(), true);
+	assert.is(swapped.nProps, 7); // prop count preserved
+	assert.equal(swapped.symmetricShifts(), [2]); // still symmetric
+});
+
 function gen(params, expected) {
 	const result = Array.from(
 		LayeredSiteswap.generate(params)
