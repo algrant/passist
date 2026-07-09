@@ -26,10 +26,16 @@ test('sync feed splits reproduce the classics', () => {
 test('four-handed feed splits', () => {
 	// the seven club one-count feed is the split of the 4hsw one-count
 	const oneCount = feedSplit4hsw(new Siteswap('7'));
-	assert.equal(oneCount.layers, ['7c07b07c07b0', '07a0007a00', '0007a0007a']);
+	assert.equal(oneCount.layers, ['7c07b0', '07a00', '0007a']);
 	assert.equal(oneCount.hands, ['Ar _ Al _', '_ Br _ _ _ Bl _ _', '_ _ _ Cr _ _ _ Cl']);
 
-	// feedees idle instead of plugging: the feed keeps the two person prop count
+	// steady rhythm: the feedees fill their waiting beats with low selfs
+	// (the feeder plays 867 towards alternating feedees, both feedees
+	// juggle 2 3.5p 2)
+	const feed867 = feedSplit4hsw(new Siteswap('867'));
+	assert.equal(feed867.layers, ['807b060807c060', '040007a000400', '000400040007a']);
+
+	// every split juggles (prop counts vary with the waiting selfs chosen)
 	for (const s of ['774', '75', '86277', '966', '972']) {
 		const result = feedSplit4hsw(new Siteswap(s));
 		assert.ok(result !== null, s);
@@ -39,8 +45,27 @@ test('four-handed feed splits', () => {
 		const feed = new LayeredSiteswap(result.layers, parsed.units);
 		assert.is(feed.isValid(), true, s);
 		assert.is(ghostThrowConflicts(feed, parsed.layerLimbs), false, s);
-		assert.is(feed.nProps, new Siteswap(s).nProps, s + ' props');
+		assert.ok(Number.isInteger(feed.nProps) && feed.nProps > 0, s + ' props');
 	}
+});
+
+test('86277 feed falls back to block engagements and animates', () => {
+	// the why not feed needs waiting selfs taller than the notation allows,
+	// so it falls back to block engagements with idle waits; rotations
+	// revisiting hands must pass the jif consistency check (regression)
+	const result = feedSplit4hsw(new Siteswap('86277'));
+	assert.ok(result !== null);
+	const parsed = parseLayerHands(result.hands, 3, 3);
+	const feed = new LayeredSiteswap(result.layers, parsed.units);
+	assert.is(feed.isValid(), true);
+	assert.is(feed.nProps, 6);
+	const jif = feed.toJif({
+		jugglers: [{}, {}, {}],
+		limbs: parsed.limbs,
+		layerLimbs: parsed.layerLimbs,
+		props: [],
+	});
+	assert.ok(jif.throws && jif.throws.length > 0); // used to come out bare
 });
 
 test('repeated hands in a rotation parse with per-juggler units', () => {

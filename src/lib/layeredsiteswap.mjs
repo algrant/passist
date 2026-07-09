@@ -618,7 +618,8 @@ toJif(options)
 
 	const handsPerJuggler = rotation => {
 		const real = rotation.filter(limbId => limbId !== null);
-		return real.length / new Set(real.map(limbId => limbs[limbId].juggler)).size;
+		// distinct hands: irregular schedules revisit hands within a rotation
+		return new Set(real).size / new Set(real.map(limbId => limbs[limbId].juggler)).size;
 	};
 	if (!this.isValid() || !layerLimbs || layerLimbs.length != this.nLayers
 		|| layerLimbs.some((rotation, k) => !rotation || !rotation.length || handsPerJuggler(rotation) != this.units[k])

@@ -110,9 +110,11 @@ function feedSplitSync(layered, splitLayer)
 
 /**
  * split the partner of a two juggler global (four-handed tempo) pattern
- * into two feedees with ghost hands: the feeder keeps every beat, the
- * partner's beats are two-coloured so that their selfs stay within one
- * feedee (odd self chains double the period)
+ * into two feedees with ghost hands, keeping everybody in a steady rhythm:
+ * - the feeder keeps their pattern, passes alternate by landing beat
+ * - the feedees take turns on the partner's beats (b on 1 mod 4, c on
+ *   3 mod 4), keep the partner's passes that fall on their beats, and
+ *   fill their waiting beats with the lowest selfs that juggle
  * returns { layers, hands } or null
  */
 function feedSplit4hsw(siteswap)
@@ -124,8 +126,102 @@ function feedSplit4hsw(siteswap)
 	if (heights.some(h => h < 0 || h > 9))
 		return null;
 
-	// juggler 0 feeds, juggler 1 (odd beats) is split
+	// the animation must be able to realise the result
+	const finish = (layerStrings, hands) => {
+		const parsed = parseLayerHands(hands, 3, 3);
+		if (!parsed.valid)
+			return null;
+		const result = new LayeredSiteswap(layerStrings, parsed.units);
+		if (!result.isValid() || ghostThrowConflicts(result, parsed.layerLimbs))
+			return null;
+		const jif = result.toJif({
+			jugglers: [{}, {}, {}],
+			limbs: parsed.limbs,
+			layerLimbs: parsed.layerLimbs,
+			props: [],
+		});
+		if (!jif.throws || !jif.throws.length)
+			return null;
+		return { layers: layerStrings, hands };
+	};
+
+	// steady rhythm: feedees take regular turns and self while waiting
 	const attempt = gridPeriod => {
+		const height = t => heights[t % period];
+		const owner = t => 1 + ((t % 4) - 1) / 2; // layer of an odd beat
+
+		const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
+		const feederLandings = [[], []]; // feedee beats served by the feeder
+
+		for (let t = 0; t < gridPeriod; t += 2) {
+			const h = height(t);
+			if (h == 0)
+				continue;
+			if (h % 2 == 1) {
+				const landing = (t + h) % gridPeriod;
+				feederLandings[owner(landing) - 1].push(landing);
+				layers[0][t] = tokenString(h, owner(landing), 0);
+			} else {
+				layers[0][t] = String(h);
+			}
+		}
+
+		for (let m = 0; m < 2; m++) {
+			const layer = 1 + m;
+			const beats = [];
+			for (let t = 1 + 2 * m; t < gridPeriod; t += 4)
+				beats.push(t);
+
+			// the partner's passes stay with whoever owns the beat
+			const open = [];    // beats that still need a throw
+			const free = [];    // beats that still need a landing
+			for (const t of beats) {
+				const h = height(t);
+				if (h % 2 == 1 && h > 0)
+					layers[layer][t] = tokenString(h, 0, layer);
+				else
+					open.push(t);
+				if (!feederLandings[m].includes(t))
+					free.push(t);
+			}
+			if (open.length != free.length)
+				return null;
+
+			// lowest selfs connecting the open beats to the free slots
+			if (open.length) {
+				let best = null;
+				for (let shift = 0; shift < open.length; shift++) {
+					const selfs = open.map((t, i) => {
+						const landing = free[(i + shift) % free.length];
+						let h = ((landing - t) % gridPeriod + gridPeriod) % gridPeriod;
+						if (h == 0)
+							h = gridPeriod;
+						return { t, h };
+					});
+					if (selfs.some(self => self.h > 9))
+						continue;
+					const total = selfs.reduce((a, self) => a + self.h, 0);
+					if (!best || total < best.total)
+						best = { selfs, total };
+				}
+				if (!best)
+					return null;
+				for (const self of best.selfs)
+					layers[layer][self.t] = String(self.h);
+			}
+		}
+
+		// regular ghost hand rotations
+		const hands = [
+			'Ar _ Al _',
+			'_ Br _ _ _ Bl _ _',
+			'_ _ _ Cr _ _ _ Cl',
+		];
+
+		return finish(layers.map(tokens => tokens.join('')), hands);
+	};
+
+	const attemptBlocks = gridPeriod => {
 		const height = t => heights[t % period];
 
 		// a feedee's selfs must land in their own hands, so the partner's
@@ -210,21 +306,25 @@ function feedSplit4hsw(siteswap)
 			hands.push(rotation.join(' '));
 		}
 
-		const layerStrings = layers.map(tokens => tokens.join(''));
-		const parsed = parseLayerHands(hands, 3, 3);
-		if (!parsed.valid)
-			return null;
-		const result = new LayeredSiteswap(layerStrings, parsed.units);
-		if (!result.isValid() || ghostThrowConflicts(result, parsed.layerLimbs))
-			return null;
-		return { layers: layerStrings, hands };
+		return finish(layers.map(tokens => tokens.join('')), hands);
 	};
 
+
+	// prefer steady feedees; fall back to block engagements (idle waits)
+	// when the waiting selfs would not fit the notation
+	for (const factor of [1, 2, 4, 8]) {
+		const gridPeriod = period * factor;
+		if (gridPeriod % 4)
+			continue; // both feedees need whole turns
+		const result = attempt(gridPeriod);
+		if (result)
+			return result;
+	}
 	for (const factor of [1, 2, 4, 8]) {
 		const gridPeriod = period * factor;
 		if (gridPeriod % 2)
-			continue; // the two jugglers must swap roles evenly
-		const result = attempt(gridPeriod);
+			continue;
+		const result = attemptBlocks(gridPeriod);
 		if (result)
 			return result;
 	}
