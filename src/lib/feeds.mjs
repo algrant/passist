@@ -12,6 +12,179 @@ function jugglerName(i)
 	return String.fromCharCode(65 + i);
 }
 
+/**
+ * check a candidate feed juggles and can be animated
+ * returns { layers, hands } or null
+ */
+function realiseFeed(layerStrings, hands)
+{
+	const parsed = parseLayerHands(hands, 3, 3);
+	if (!parsed.valid)
+		return null;
+	const result = new LayeredSiteswap(layerStrings, parsed.units);
+	if (!result.isValid() || ghostThrowConflicts(result, parsed.layerLimbs))
+		return null;
+	const jif = result.toJif({
+		jugglers: [{}, {}, {}],
+		limbs: parsed.limbs,
+		layerLimbs: parsed.layerLimbs,
+		props: [],
+	});
+	if (!jif.throws || !jif.throws.length)
+		return null;
+	return { layers: layerStrings, hands };
+}
+
+function lcm(a, b)
+{
+	function gcd(x, y) { return y ? gcd(y, x % y) : x; }
+	return a / gcd(a, b) * b;
+}
+
+/*
+ * feed wizard: generate steady four-handed feeds over a shared grid
+ * (feeder on even beats, feedee b on 1 mod 4, feedee c on 3 mod 4)
+ *
+ * params: feeder / feedeeB / feedeeC - each juggler's own throw sequence
+ * in four-handed heights (digits; odd heights are passes), or '' to be
+ * generated; at least one must be given
+ *
+ * yields { layers, hands, feeder, feedeeB, feedeeC } (locals as spaced
+ * token strings) and undefined regularly to let the ui breathe
+ */
+function* generateFeeds(params)
+{
+	const inputs = ['feeder', 'feedeeB', 'feedeeC'].map(key =>
+		String(params[key] || '').replace(/[^0-9]/g, ''));
+	if (!inputs.some(input => input.length))
+		return;
+	if (inputs.some(input => input.length > 12))
+		return;
+
+	// grid: everybody's cycle must fit
+	let gridPeriod = 4;
+	if (inputs[0])
+		gridPeriod = lcm(gridPeriod, 2 * inputs[0].length);
+	if (inputs[1])
+		gridPeriod = lcm(gridPeriod, 4 * inputs[1].length);
+	if (inputs[2])
+		gridPeriod = lcm(gridPeriod, 4 * inputs[2].length);
+	if (gridPeriod > 48)
+		return;
+
+	const owner = t => t % 2 == 0 ? 0 : (t % 4 == 1 ? 1 : 2);
+	const ownIndex = t => owner(t) == 0 ? t / 2 : (t - (owner(t) == 1 ? 1 : 3)) / 4;
+
+	// fixed throws from the inputs, open slots to solve
+	const heights = new Array(gridPeriod).fill(null);
+	const landed = new Array(gridPeriod).fill(false);
+	const open = [];
+	for (let t = 0; t < gridPeriod; t++) {
+		const input = inputs[owner(t)];
+		if (!input) {
+			open.push(t);
+			continue;
+		}
+		heights[t] = +input[ownIndex(t) % input.length];
+	}
+	for (let t = 0; t < gridPeriod; t++) {
+		const h = heights[t];
+		if (h === null || h == 0)
+			continue;
+		const landing = (t + h) % gridPeriod;
+		// feedees only ever pass to the feeder
+		if (owner(t) > 0 && owner(landing) > 0 && owner(landing) != owner(t))
+			return;
+		// nothing lands where nobody throws
+		if (heights[landing] === 0)
+			return;
+		if (landed[landing])
+			return; // collision within the fixed throws
+		landed[landing] = true;
+	}
+
+	// slots still needing a landing: every throwing slot exactly one
+	const needs = [];
+	for (let t = 0; t < gridPeriod; t++) {
+		if (heights[t] === 0)
+			continue;
+		if (!landed[t])
+			needs.push(t);
+	}
+	if (needs.length != open.length)
+		return; // cannot happen with whole open jugglers, guards partial fills
+
+	const used = new Array(needs.length).fill(false);
+	const assigned = new Array(gridPeriod).fill(null);
+	let ops = 0;
+
+	const buildResult = () => {
+		const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
+		const locals = [[], [], []];
+		for (let t = 0; t < gridPeriod; t++) {
+			const h = heights[t] !== null ? heights[t] : assigned[t];
+			const layer = owner(t);
+			let token = String(h);
+			if (h > 0) {
+				const landing = (t + h) % gridPeriod;
+				const target = owner(landing);
+				if (target != layer)
+					token = tokenString(h, target, layer);
+			}
+			layers[layer][t] = token;
+			locals[layer].push(token);
+		}
+		const hands = [
+			'Ar _ Al _',
+			'_ Br _ _ _ Bl _ _',
+			'_ _ _ Cr _ _ _ Cl',
+		];
+		const realised = realiseFeed(layers.map(tokens => tokens.join('')), hands);
+		if (!realised)
+			return null;
+		return {
+			layers: realised.layers,
+			hands: realised.hands,
+			feeder: locals[0].join(' '),
+			feedeeB: locals[1].join(' '),
+			feedeeC: locals[2].join(' '),
+		};
+	};
+
+	function* fill(position) {
+		ops += 1;
+		if (ops % 1000 == 0)
+			yield;
+
+		if (position == open.length) {
+			const result = buildResult();
+			if (result)
+				yield result;
+			return;
+		}
+		const t = open[position];
+		for (let n = 0; n < needs.length; n++) {
+			if (used[n])
+				continue;
+			const landing = needs[n];
+			// feedees only pass to the feeder
+			if (owner(t) > 0 && owner(landing) > 0 && owner(landing) != owner(t))
+				continue;
+			const base = ((landing - t) % gridPeriod + gridPeriod) % gridPeriod;
+			// the same slot can be reached a full cycle later (higher throw)
+			for (let h = base == 0 ? gridPeriod : base; h <= 9; h += gridPeriod) {
+				used[n] = true;
+				assigned[t] = h;
+				yield* fill(position + 1);
+				used[n] = false;
+			}
+		}
+		assigned[t] = null;
+	}
+
+	yield* fill(0);
+}
+
 function tokenString(height, target, ownLayer)
 {
 	return height + (target == ownLayer ? '' : LAYER_CHARS[target]);
@@ -126,24 +299,7 @@ function feedSplit4hsw(siteswap)
 	if (heights.some(h => h < 0 || h > 9))
 		return null;
 
-	// the animation must be able to realise the result
-	const finish = (layerStrings, hands) => {
-		const parsed = parseLayerHands(hands, 3, 3);
-		if (!parsed.valid)
-			return null;
-		const result = new LayeredSiteswap(layerStrings, parsed.units);
-		if (!result.isValid() || ghostThrowConflicts(result, parsed.layerLimbs))
-			return null;
-		const jif = result.toJif({
-			jugglers: [{}, {}, {}],
-			limbs: parsed.limbs,
-			layerLimbs: parsed.layerLimbs,
-			props: [],
-		});
-		if (!jif.throws || !jif.throws.length)
-			return null;
-		return { layers: layerStrings, hands };
-	};
+	const finish = realiseFeed;
 
 	// steady rhythm: feedees take regular turns and self while waiting
 	const attempt = gridPeriod => {
@@ -334,4 +490,5 @@ function feedSplit4hsw(siteswap)
 export {
 	feedSplitSync,
 	feedSplit4hsw,
+	generateFeeds,
 };

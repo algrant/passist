@@ -5,7 +5,7 @@
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
 	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '$lib/layeredsiteswap.mjs';
-	import { feedSplitSync, feedSplit4hsw } from '$lib/feeds.mjs';
+	import { feedSplitSync } from '$lib/feeds.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
 	import { siteswapNames} from '$lib/patterns.mjs';
@@ -47,6 +47,7 @@
 	let limbs = [];
 	let layerHandsParsed = null;
 	let feedSplits = [];
+	let feedWizardUrl = '';
 	let title;
 
 	const propColors = [
@@ -205,15 +206,14 @@ $:	{
 				});
 
 				feedSplits = [];
-				if (nJugglers == 2 && siteswapValid && !handsInputs[0]) {
-					const split = feedSplit4hsw(siteswap);
-					if (split)
-						feedSplits.push({
-							label: 'B into two feedees',
-							nJugglers: 3,
-							layers: split.layers,
-							hands: split.hands,
-						});
+				feedWizardUrl = '';
+				if (nJugglers == 2 && siteswapValid && !handsInputs[0] && siteswap.heights.every(h => h <= 9)) {
+					// the feeder's own throws: the even beats of the pattern
+					const cycle = period % 2 ? 2 * period : period;
+					const feederLocal = [];
+					for (let t = 0; t < cycle; t += 2)
+						feederLocal.push(siteswap.heights[t % period]);
+					feedWizardUrl = U('/feed', { feeder: feederLocal.join('') });
 				}
 
 			} else {
@@ -389,11 +389,14 @@ $:	{
 			{nJugglers}
 			on:change={onModified}
 		/>
-		{#if feedSplits.length}
+		{#if feedSplits.length || feedWizardUrl}
 			<p class=feedsplits>
 				{#each feedSplits as split}
 					<button class="pure-button" on:click={e => applyFeedSplit(split)}>feed: split {split.label}</button>
 				{/each}
+				{#if feedWizardUrl}
+					<a class="pure-button" href={feedWizardUrl}>build a feed from this →</a>
+				{/if}
 			</p>
 		{/if}
 	{/if}

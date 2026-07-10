@@ -113,6 +113,30 @@ function prechacUrl(p)
 	return U('/prechac', urlParams);
 }
 
+const feedDefaults = {
+	feeder: '876',
+	feedeeB: '',
+	feedeeC: '',
+	maxResults: 42,
+};
+
+const feedKeys = {
+		feeder: 'feeder',
+		feedeeB: 'b',
+		feedeeC: 'c',
+		maxResults: 'results',
+};
+
+function feedUrl(p)
+{
+	const urlParams = {};
+	for (const [key, urlKey] of Object.entries(feedKeys)) {
+		if (p.hasOwnProperty(key))
+			urlParams[urlKey] = p[key];
+	}
+	return U('/feed', urlParams);
+}
+
 function jugglerName(i)
 {
 	return String.fromCharCode(65 + i);
@@ -188,6 +212,9 @@ export {
 	prechacDefaults,
 	prechacKeys,
 	prechacUrl,
+	feedDefaults,
+	feedKeys,
+	feedUrl,
 	jugglerName,
 	hands2limbs,
 	limbs2hands,
