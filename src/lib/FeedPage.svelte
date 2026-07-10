@@ -115,6 +115,13 @@
 
 	// pick the feeder, then feedee b, then feedee c - only combinations
 	// that juggle together are offered
+	// feeders sort shortest first, then evenly shared passes, lopsided last
+	function feederOrder(feeder) {
+		const tokens = feeder.split(' ');
+		const toB = tokens.filter(token => token.includes('b')).length;
+		const toC = tokens.filter(token => token.includes('c')).length;
+		return [tokens.length, Math.abs(toB - toC)];
+	}
 	function buildGroups(list) {
 		const map = new Map();
 		for (const result of list) {
@@ -126,7 +133,11 @@
 				group.bMap.set(result.feedeeB, []);
 			group.bMap.get(result.feedeeB).push(result);
 		}
-		return [...map.values()];
+		return [...map.values()].sort((x, y) => {
+			const a = feederOrder(x.feeder);
+			const b = feederOrder(y.feeder);
+			return a[0] - b[0] || a[1] - b[1];
+		});
 	}
 	$: groups = buildGroups(list);
 	$: currentGroup = groups.find(group => group.feeder == selectedFeeder) || groups[0] || null;
