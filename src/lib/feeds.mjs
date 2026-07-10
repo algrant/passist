@@ -42,12 +42,17 @@ function lcm(a, b)
 }
 
 /*
- * feed wizard: generate steady four-handed feeds over a shared grid
- * (feeder on even beats, feedee b on 1 mod 4, feedee c on 3 mod 4)
+ * feed wizard: generate four-handed feeds where everybody juggles at the
+ * same tempo - the feeder on the even beats, both feedees together on the
+ * odd beats (half a beat behind the feeder), ghost hands
+ *   Ar _ Al _  |  _ Br _ Bl  |  _ Cr _ Cl
  *
  * params: feeder / feedeeB / feedeeC - each juggler's own throw sequence
  * in four-handed heights (digits; odd heights are passes), or '' to be
  * generated; at least one must be given
+ *
+ * which feedee a feeder pass goes to is part of the search: both feedees
+ * have a hand on every landing beat, the pass letter decides
  *
  * yields { layers, hands, feeder, feedeeB, feedeeC } (locals as spaced
  * token strings) and undefined regularly to let the ui breathe
@@ -61,83 +66,96 @@ function* generateFeeds(params)
 	if (inputs.some(input => input.length > 12))
 		return;
 
-	// grid: everybody's cycle must fit
 	let gridPeriod = 4;
-	if (inputs[0])
-		gridPeriod = lcm(gridPeriod, 2 * inputs[0].length);
-	if (inputs[1])
-		gridPeriod = lcm(gridPeriod, 4 * inputs[1].length);
-	if (inputs[2])
-		gridPeriod = lcm(gridPeriod, 4 * inputs[2].length);
+	for (const input of inputs) {
+		if (input)
+			gridPeriod = lcm(gridPeriod, 2 * input.length);
+	}
 	if (gridPeriod > 48)
 		return;
 
-	const owner = t => t % 2 == 0 ? 0 : (t % 4 == 1 ? 1 : 2);
-	const ownIndex = t => owner(t) == 0 ? t / 2 : (t - (owner(t) == 1 ? 1 : 3)) / 4;
+	// slots: layer 0 on the even beats, layers 1 and 2 both on the odd beats
+	const slotKey = (layer, t) => layer * gridPeriod + t;
+	const slots = [];
+	for (let t = 0; t < gridPeriod; t += 2)
+		slots.push({ layer: 0, t });
+	for (let layer = 1; layer <= 2; layer++) {
+		for (let t = 1; t < gridPeriod; t += 2)
+			slots.push({ layer, t });
+	}
 
-	// fixed throws from the inputs, open slots to solve
-	const heights = new Array(gridPeriod).fill(null);
-	const landed = new Array(gridPeriod).fill(false);
+	// fixed throws from the inputs
+	const heights = {};      // slotKey -> height
+	const landed = {};       // slotKey -> true
 	const open = [];
-	for (let t = 0; t < gridPeriod; t++) {
-		const input = inputs[owner(t)];
+	const feederPasses = []; // fixed feeder passes: the target is a choice
+	for (const slot of slots) {
+		const input = inputs[slot.layer];
 		if (!input) {
-			open.push(t);
+			open.push(slot);
 			continue;
 		}
-		heights[t] = +input[ownIndex(t) % input.length];
-	}
-	for (let t = 0; t < gridPeriod; t++) {
-		const h = heights[t];
-		if (h === null || h == 0)
+		const index = slot.layer == 0 ? slot.t / 2 : (slot.t - 1) / 2;
+		const h = +input[index % input.length];
+		heights[slotKey(slot.layer, slot.t)] = h;
+		if (h == 0)
 			continue;
-		const landing = (t + h) % gridPeriod;
-		// feedees only ever pass to the feeder
-		if (owner(t) > 0 && owner(landing) > 0 && owner(landing) != owner(t))
+		const landing = (slot.t + h) % gridPeriod;
+		if (slot.layer == 0 && h % 2 == 1) {
+			feederPasses.push({ t: slot.t, landing });
+		} else {
+			// selfs stay in their layer, feedee passes go to the feeder
+			const target = h % 2 == 0 ? slot.layer : 0;
+			const key = slotKey(target, landing);
+			if (landed[key])
+				return; // collision within the fixed throws
+			landed[key] = true;
+		}
+	}
+	// nothing may land on a fixed zero
+	const throwsAt = key => !(key in heights) || heights[key] > 0;
+	for (const key of Object.keys(landed)) {
+		if (!throwsAt(+key))
 			return;
-		// nothing lands where nobody throws
-		if (heights[landing] === 0)
-			return;
-		if (landed[landing])
-			return; // collision within the fixed throws
-		landed[landing] = true;
 	}
 
-	// slots still needing a landing: every throwing slot exactly one
-	const needs = [];
-	for (let t = 0; t < gridPeriod; t++) {
-		if (heights[t] === 0)
-			continue;
-		if (!landed[t])
-			needs.push(t);
-	}
-	if (needs.length != open.length)
-		return; // cannot happen with whole open jugglers, guards partial fills
-
-	const used = new Array(needs.length).fill(false);
-	const assigned = new Array(gridPeriod).fill(null);
+	const passTargets = new Array(feederPasses.length).fill(0);
+	const assigned = {};
+	let needs = [];
+	let usedNeed = [];
 	let ops = 0;
 
 	const buildResult = () => {
 		const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
 		const locals = [[], [], []];
-		for (let t = 0; t < gridPeriod; t++) {
-			const h = heights[t] !== null ? heights[t] : assigned[t];
-			const layer = owner(t);
+		let passNo = 0;
+		for (const slot of slots) {
+			const key = slotKey(slot.layer, slot.t);
+			const h = key in heights ? heights[key] : assigned[key];
 			let token = String(h);
 			if (h > 0) {
-				const landing = (t + h) % gridPeriod;
-				const target = owner(landing);
-				if (target != layer)
-					token = tokenString(h, target, layer);
+				let target = slot.layer;
+				if (slot.layer == 0 && h % 2 == 1)
+					target = key in heights ? passTargets[passNo++] : assigned[key + '_target'];
+				else if (slot.layer > 0 && h % 2 == 1)
+					target = 0;
+				if (target != slot.layer)
+					token = tokenString(h, target, slot.layer);
 			}
-			layers[layer][t] = token;
-			locals[layer].push(token);
+			layers[slot.layer][slot.t] = token;
+			locals[slot.layer].push(token);
+		}
+		// a feed needs both feedees engaged: fed by the feeder and passing back
+		for (let m = 1; m <= 2; m++) {
+			if (!locals[0].some(token => token.includes(LAYER_CHARS[m])))
+				return null;
+			if (!locals[m].some(token => token.includes('a')))
+				return null;
 		}
 		const hands = [
 			'Ar _ Al _',
-			'_ Br _ _ _ Bl _ _',
-			'_ _ _ Cr _ _ _ Cl',
+			'_ Br _ Bl',
+			'_ Cr _ Cl',
 		];
 		const realised = realiseFeed(layers.map(tokens => tokens.join('')), hands);
 		if (!realised)
@@ -151,7 +169,7 @@ function* generateFeeds(params)
 		};
 	};
 
-	function* fill(position) {
+	function* fillOpen(position) {
 		ops += 1;
 		if (ops % 1000 == 0)
 			yield;
@@ -162,27 +180,70 @@ function* generateFeeds(params)
 				yield result;
 			return;
 		}
-		const t = open[position];
+		const slot = open[position];
+		// most natural throws first: selfs around a local 3, passes around 3.5
+		const candidates = [];
 		for (let n = 0; n < needs.length; n++) {
-			if (used[n])
+			if (usedNeed[n])
 				continue;
-			const landing = needs[n];
-			// feedees only pass to the feeder
-			if (owner(t) > 0 && owner(landing) > 0 && owner(landing) != owner(t))
+			const need = needs[n];
+			// feedees only self or pass to the feeder
+			if (slot.layer > 0 && need.layer != slot.layer && need.layer != 0)
 				continue;
-			const base = ((landing - t) % gridPeriod + gridPeriod) % gridPeriod;
-			// the same slot can be reached a full cycle later (higher throw)
-			for (let h = base == 0 ? gridPeriod : base; h <= 9; h += gridPeriod) {
-				used[n] = true;
-				assigned[t] = h;
-				yield* fill(position + 1);
-				used[n] = false;
-			}
+			const pass = need.layer != slot.layer;
+			const base = ((need.t - slot.t) % gridPeriod + gridPeriod) % gridPeriod;
+			for (let h = base == 0 ? gridPeriod : base; h <= 9; h += gridPeriod)
+				candidates.push({ n, h, score: Math.abs(h - (pass ? 7 : 6)) });
 		}
-		assigned[t] = null;
+		candidates.sort((a, b) => a.score - b.score);
+		for (const candidate of candidates) {
+			const need = needs[candidate.n];
+			usedNeed[candidate.n] = true;
+			assigned[slotKey(slot.layer, slot.t)] = candidate.h;
+			if (slot.layer == 0 && candidate.h % 2 == 1)
+				assigned[slotKey(slot.layer, slot.t) + '_target'] = need.layer;
+			yield* fillOpen(position + 1);
+			usedNeed[candidate.n] = false;
+		}
+		delete assigned[slotKey(slot.layer, slot.t)];
 	}
 
-	yield* fill(0);
+	function* chooseTargets(index) {
+		ops += 1;
+		if (ops % 1000 == 0)
+			yield;
+
+		if (index == feederPasses.length) {
+			needs = slots.filter(slot => {
+				const key = slotKey(slot.layer, slot.t);
+				if (key in heights && heights[key] == 0)
+					return false;
+				return !landed[key];
+			});
+			if (needs.length != open.length)
+				return;
+			usedNeed = new Array(needs.length).fill(false);
+			yield* fillOpen(0);
+			return;
+		}
+		// with both feedees open the first pass always goes to b (the
+		// mirrored assignment is the same feed with b and c swapped)
+		const symmetric = !inputs[1] && !inputs[2];
+		const lastTarget = index == 0 && symmetric ? 1 : 2;
+		for (let target = 1; target <= lastTarget; target++) {
+			const key = slotKey(target, feederPasses[index].landing);
+			if (landed[key])
+				continue;
+			if (!throwsAt(key))
+				continue;
+			landed[key] = true;
+			passTargets[index] = target;
+			yield* chooseTargets(index + 1);
+			delete landed[key];
+		}
+	}
+
+	yield* chooseTargets(0);
 }
 
 function tokenString(height, target, ownLayer)
@@ -281,214 +342,7 @@ function feedSplitSync(layered, splitLayer)
 	return result.isValid() ? layerStrings : null;
 }
 
-/**
- * split the partner of a two juggler global (four-handed tempo) pattern
- * into two feedees with ghost hands, keeping everybody in a steady rhythm:
- * - the feeder keeps their pattern, passes alternate by landing beat
- * - the feedees take turns on the partner's beats (b on 1 mod 4, c on
- *   3 mod 4), keep the partner's passes that fall on their beats, and
- *   fill their waiting beats with the lowest selfs that juggle
- * returns { layers, hands } or null
- */
-function feedSplit4hsw(siteswap)
-{
-	const heights = siteswap.heights;
-	const period = siteswap.period;
-	if (period < 1 || !siteswap.isValid())
-		return null;
-	if (heights.some(h => h < 0 || h > 9))
-		return null;
-
-	const finish = realiseFeed;
-
-	// steady rhythm: feedees take regular turns and self while waiting
-	const attempt = gridPeriod => {
-		const height = t => heights[t % period];
-		const owner = t => 1 + ((t % 4) - 1) / 2; // layer of an odd beat
-
-		const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
-		const feederLandings = [[], []]; // feedee beats served by the feeder
-
-		for (let t = 0; t < gridPeriod; t += 2) {
-			const h = height(t);
-			if (h == 0)
-				continue;
-			if (h % 2 == 1) {
-				const landing = (t + h) % gridPeriod;
-				feederLandings[owner(landing) - 1].push(landing);
-				layers[0][t] = tokenString(h, owner(landing), 0);
-			} else {
-				layers[0][t] = String(h);
-			}
-		}
-
-		for (let m = 0; m < 2; m++) {
-			const layer = 1 + m;
-			const beats = [];
-			for (let t = 1 + 2 * m; t < gridPeriod; t += 4)
-				beats.push(t);
-
-			// the partner's passes stay with whoever owns the beat
-			const open = [];    // beats that still need a throw
-			const free = [];    // beats that still need a landing
-			for (const t of beats) {
-				const h = height(t);
-				if (h % 2 == 1 && h > 0)
-					layers[layer][t] = tokenString(h, 0, layer);
-				else
-					open.push(t);
-				if (!feederLandings[m].includes(t))
-					free.push(t);
-			}
-			if (open.length != free.length)
-				return null;
-
-			// lowest selfs connecting the open beats to the free slots
-			if (open.length) {
-				let best = null;
-				for (let shift = 0; shift < open.length; shift++) {
-					const selfs = open.map((t, i) => {
-						const landing = free[(i + shift) % free.length];
-						let h = ((landing - t) % gridPeriod + gridPeriod) % gridPeriod;
-						if (h == 0)
-							h = gridPeriod;
-						return { t, h };
-					});
-					if (selfs.some(self => self.h > 9))
-						continue;
-					const total = selfs.reduce((a, self) => a + self.h, 0);
-					if (!best || total < best.total)
-						best = { selfs, total };
-				}
-				if (!best)
-					return null;
-				for (const self of best.selfs)
-					layers[layer][self.t] = String(self.h);
-			}
-		}
-
-		// regular ghost hand rotations
-		const hands = [
-			'Ar _ Al _',
-			'_ Br _ _ _ Bl _ _',
-			'_ _ _ Cr _ _ _ Cl',
-		];
-
-		return finish(layers.map(tokens => tokens.join('')), hands);
-	};
-
-	const attemptBlocks = gridPeriod => {
-		const height = t => heights[t % period];
-
-		// a feedee's selfs must land in their own hands, so the partner's
-		// beats connected by selfs form one chain that goes entirely to one
-		// copy; independent chains alternate between the copies
-		const colors = new Array(gridPeriod).fill(null);
-		const components = [];
-		let nextColor = 0;
-		for (let start = 1; start < gridPeriod; start += 2) {
-			if (colors[start] !== null)
-				continue;
-			const component = [];
-			const stack = [start];
-			const seen = {};
-			while (stack.length) {
-				const t = stack.pop();
-				if (seen[t])
-					continue;
-				seen[t] = true;
-				component.push(t);
-				const h = height(t);
-				if (h > 0 && h % 2 == 0)
-					stack.push((t + h) % gridPeriod);
-				for (let u = 1; u < gridPeriod; u += 2) {
-					const hu = height(u);
-					if (hu > 0 && hu % 2 == 0 && (u + hu) % gridPeriod == t)
-						stack.push(u);
-				}
-			}
-			for (const t of component)
-				colors[t] = nextColor;
-			nextColor = 1 - nextColor;
-			components.push(component);
-		}
-
-		// hand alternation of each copy must close over the period: if the
-		// counts come out odd, flipping one odd-sized chain repairs both
-		const ownedCount = () => {
-			const counts = [0, 0];
-			for (let t = 1; t < gridPeriod; t += 2)
-				counts[colors[t]]++;
-			return counts;
-		};
-		if (ownedCount()[0] % 2) {
-			const oddComponent = components.find(component => component.length % 2);
-			if (!oddComponent)
-				return null;
-			for (const t of oddComponent)
-				colors[t] = 1 - colors[t];
-		}
-		const owned = [[], []];
-		for (let t = 1; t < gridPeriod; t += 2)
-			owned[colors[t]].push(t);
-		if (owned[0].length % 2 || owned[1].length % 2)
-			return null;
-
-		// build layers: a = feeder, b/c = the copies
-		const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
-		for (let t = 0; t < gridPeriod; t++) {
-			const h = height(t);
-			if (t % 2 == 0) {
-				const landsPartner = h % 2 == 1;
-				layers[0][t] = h == 0 ? '0'
-					: tokenString(h, landsPartner ? 1 + colors[(t + h) % gridPeriod] : 0, 0);
-			} else {
-				const layer = 1 + colors[t];
-				layers[layer][t] = h == 0 ? '0'
-					: tokenString(h, h % 2 == 1 ? 0 : layer, layer);
-			}
-		}
-
-		// ghost hand rotations
-		const feederRotation = ['_', '_', '_', '_'];
-		feederRotation[0] = 'Ar';
-		feederRotation[2] = 'Al';
-		const hands = [feederRotation.join(' ')];
-		for (let m = 0; m < 2; m++) {
-			const rotation = new Array(gridPeriod).fill('_');
-			owned[m].forEach((t, index) => {
-				rotation[t] = jugglerName(1 + m) + (index % 2 ? 'l' : 'r');
-			});
-			hands.push(rotation.join(' '));
-		}
-
-		return finish(layers.map(tokens => tokens.join('')), hands);
-	};
-
-
-	// prefer steady feedees; fall back to block engagements (idle waits)
-	// when the waiting selfs would not fit the notation
-	for (const factor of [1, 2, 4, 8]) {
-		const gridPeriod = period * factor;
-		if (gridPeriod % 4)
-			continue; // both feedees need whole turns
-		const result = attempt(gridPeriod);
-		if (result)
-			return result;
-	}
-	for (const factor of [1, 2, 4, 8]) {
-		const gridPeriod = period * factor;
-		if (gridPeriod % 2)
-			continue;
-		const result = attemptBlocks(gridPeriod);
-		if (result)
-			return result;
-	}
-	return null;
-}
-
 export {
 	feedSplitSync,
-	feedSplit4hsw,
 	generateFeeds,
 };

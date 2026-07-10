@@ -134,6 +134,30 @@
 		}
 		return jugglers;
 	}
+	// the feeder's own throws: the even beats of a two juggler pattern
+	// (a plain function: loop variables inside reactive blocks confuse
+	// svelte's invalidation)
+	function feederLocalString(siteswap, period) {
+		const cycle = period % 2 ? 2 * period : period;
+		const local = [];
+		for (let t = 0; t < cycle; t += 2)
+			local.push(siteswap.heights[t % period]);
+		return local.join('');
+	}
+	function syncFeedSplits(layered, layerCount, jugglerCount) {
+		const splits = [];
+		for (let k = 0; k < layerCount; k++) {
+			const split = feedSplitSync(layered, k);
+			if (split)
+				splits.push({
+					label: jugglerName(k) + ' into two feedees',
+					nJugglers: jugglerCount + 1,
+					layers: split,
+					hands: split.map(() => ''),
+				});
+		}
+		return splits;
+	}
 	function buildProps(nProps, propType) {
 		const props = [];
 		for (let i = 0; i < nProps; i++)
@@ -207,14 +231,8 @@ $:	{
 
 				feedSplits = [];
 				feedWizardUrl = '';
-				if (nJugglers == 2 && siteswapValid && !handsInputs[0] && siteswap.heights.every(h => h <= 9)) {
-					// the feeder's own throws: the even beats of the pattern
-					const cycle = period % 2 ? 2 * period : period;
-					const feederLocal = [];
-					for (let t = 0; t < cycle; t += 2)
-						feederLocal.push(siteswap.heights[t % period]);
-					feedWizardUrl = U('/feed', { feeder: feederLocal.join('') });
-				}
+				if (nJugglers == 2 && siteswapValid && !handsInputs[0] && siteswap.heights.every(h => h <= 9))
+					feedWizardUrl = U('/feed', { feeder: feederLocalString(siteswap, period) });
 
 			} else {
 				siteswapValid = false;
@@ -265,22 +283,10 @@ $:	{
 
 				// one juggler per layer, no ghosts: any juggler can be split
 				// into a pair of feedees
-				feedSplits = [];
 				const perJuggler = siteswapValid && handsValid
 					&& parsedHands.layerLimbs.every((rotation, k) =>
 						rotation.length && rotation.every(limbId => limbId !== null && limbs[limbId].juggler == k));
-				if (perJuggler) {
-					for (let k = 0; k < siteswapInputs.length; k++) {
-						const split = feedSplitSync(layered, k);
-						if (split)
-							feedSplits.push({
-								label: jugglerName(k) + ' into two feedees',
-								nJugglers: nJugglers + 1,
-								layers: split,
-								hands: split.map(() => ''),
-							});
-					}
-				}
+				feedSplits = perJuggler ? syncFeedSplits(layered, siteswapInputs.length, nJugglers) : [];
 			} else {
 				siteswapValid = false;
 			}

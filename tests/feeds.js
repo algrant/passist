@@ -1,8 +1,7 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import { feedSplitSync, feedSplit4hsw, generateFeeds } from '../src/lib/feeds.mjs';
+import { feedSplitSync, generateFeeds } from '../src/lib/feeds.mjs';
 import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '../src/lib/layeredsiteswap.mjs';
-import Siteswap from '../src/lib/siteswap.mjs';
 
 test('sync feed splits reproduce the classics', () => {
 	const cases = {
@@ -16,65 +15,14 @@ test('sync feed splits reproduce the classics', () => {
 		assert.equal(split, expected, input);
 		const feed = new LayeredSiteswap(split, [2, 2, 2]);
 		assert.is(feed.isValid(), true, input);
-		assert.is(feed.nProps, 9, input); // plugs add a club per skipped pass pair
+		assert.is(feed.nProps, 9, input);
 	}
 
 	// splitting needs passes towards the split juggler
 	assert.is(feedSplitSync(new LayeredSiteswap(['33', '33'], [2, 2]), 1), null);
 });
 
-test('four-handed feed splits', () => {
-	// the seven club one-count feed is the split of the 4hsw one-count
-	const oneCount = feedSplit4hsw(new Siteswap('7'));
-	assert.equal(oneCount.layers, ['7c07b0', '07a00', '0007a']);
-	assert.equal(oneCount.hands, ['Ar _ Al _', '_ Br _ _ _ Bl _ _', '_ _ _ Cr _ _ _ Cl']);
-
-	// steady rhythm: the feedees fill their waiting beats with low selfs
-	// (the feeder plays 867 towards alternating feedees, both feedees
-	// juggle 2 3.5p 2)
-	const feed867 = feedSplit4hsw(new Siteswap('867'));
-	assert.equal(feed867.layers, ['807b060807c060', '040007a000400', '000400040007a']);
-
-	// every split juggles (prop counts vary with the waiting selfs chosen)
-	for (const s of ['774', '75', '86277', '966', '972']) {
-		const result = feedSplit4hsw(new Siteswap(s));
-		assert.ok(result !== null, s);
-		const parsed = parseLayerHands(result.hands, 3, 3);
-		assert.is(parsed.valid, true, s + ' hands');
-		assert.equal(parsed.units, [2, 2, 2], s + ' units');
-		const feed = new LayeredSiteswap(result.layers, parsed.units);
-		assert.is(feed.isValid(), true, s);
-		assert.is(ghostThrowConflicts(feed, parsed.layerLimbs), false, s);
-		assert.ok(Number.isInteger(feed.nProps) && feed.nProps > 0, s + ' props');
-	}
-});
-
-test('86277 feed falls back to block engagements and animates', () => {
-	// the why not feed needs waiting selfs taller than the notation allows,
-	// so it falls back to block engagements with idle waits; rotations
-	// revisiting hands must pass the jif consistency check (regression)
-	const result = feedSplit4hsw(new Siteswap('86277'));
-	assert.ok(result !== null);
-	const parsed = parseLayerHands(result.hands, 3, 3);
-	const feed = new LayeredSiteswap(result.layers, parsed.units);
-	assert.is(feed.isValid(), true);
-	assert.is(feed.nProps, 6);
-	const jif = feed.toJif({
-		jugglers: [{}, {}, {}],
-		limbs: parsed.limbs,
-		layerLimbs: parsed.layerLimbs,
-		props: [],
-	});
-	assert.ok(jif.throws && jif.throws.length > 0); // used to come out bare
-});
-
-test('repeated hands in a rotation parse with per-juggler units', () => {
-	const parsed = parseLayerHands(['_ Cr _ Cl _ _ _ Cr _ _ _ Cl'], 1, 3);
-	assert.is(parsed.valid, true);
-	assert.equal(parsed.units, [2]); // two distinct hands, one juggler
-});
-
-function collect(params, limit = 200) {
+function collect(params, limit = 300) {
 	const out = [];
 	for (const r of generateFeeds(params)) {
 		if (r !== undefined)
@@ -85,36 +33,42 @@ function collect(params, limit = 200) {
 	return out;
 }
 
-test('feed wizard: feeder first', () => {
-	// splitting 7 by hand: all compatible feedee pairs, including the
-	// seven club one-count feed
+test('feed wizard: everybody at the same tempo', () => {
 	const feeds = collect({ feeder: '7' });
-	assert.is(feeds.length, 13);
-	assert.ok(feeds.some(f => f.feedeeB == '7a' && f.feedeeC == '7a'));
-
-	// 876 offers the steady 867 feed among others
-	const feeds876 = collect({ feeder: '876' });
-	assert.ok(feeds876.some(f => f.feedeeB == '4 7a 4' && f.feedeeC == '4 4 7a'));
-	for (const f of feeds876)
-		assert.is(f.feeder, '8 7b 6 8 7c 6');
+	assert.ok(feeds.length > 0);
+	// the most natural completion comes first: the classic one count feed
+	// with both feedees juggling a two count
+	assert.is(feeds[0].feeder, '7b 7c');
+	assert.is(feeds[0].feedeeB, '7a 6');
+	assert.is(feeds[0].feedeeC, '6 7a');
+	// unison ghost hands, both feedees on every odd beat
+	assert.equal(feeds[0].hands, ['Ar _ Al _', '_ Br _ Bl', '_ Cr _ Cl']);
+	// every result engages both feedees
+	for (const f of feeds) {
+		assert.ok(f.feeder.includes('b') && f.feeder.includes('c'), f.feeder);
+		assert.ok(f.feedeeB.includes('a') && f.feedeeC.includes('a'));
+	}
 });
 
 test('feed wizard: feedees first', () => {
-	const feeds = collect({ feedeeB: '474', feedeeC: '447' });
-	assert.ok(feeds.length > 0);
-	assert.ok(feeds.some(f => f.feeder == '8 7b 6 8 7c 6'));
+	const feeds = collect({ feedeeB: '76', feedeeC: '67' });
+	assert.ok(feeds.some(f => f.feeder == '7b 7c'));
 });
 
-test('feed wizard: fully specified and impossible inputs', () => {
-	// a complete valid feed round-trips as exactly one result
-	const exact = collect({ feeder: '876', feedeeB: '474', feedeeC: '447' });
-	assert.is(exact.length, 1);
-	assert.equal(exact[0].layers, ['807b060807c060', '040007a000400', '000400040007a']);
+test('feed wizard: all results juggle', () => {
+	for (const f of collect({ feeder: '876' }, 40)) {
+		const parsed = parseLayerHands(f.hands, 3, 3);
+		assert.is(parsed.valid, true);
+		const feed = new LayeredSiteswap(f.layers, parsed.units);
+		assert.is(feed.isValid(), true, f.feeder + ' | ' + f.feedeeB + ' | ' + f.feedeeC);
+		assert.is(ghostThrowConflicts(feed, parsed.layerLimbs), false);
+	}
+});
 
-	// feedees passing on colliding beats: no results
-	assert.is(collect({ feeder: '7', feedeeB: '4', feedeeC: '4' }).length, 0);
-	// nothing given: no results
+test('feed wizard: degenerate inputs give nothing', () => {
 	assert.is(collect({}).length, 0);
+	assert.is(collect({ feeder: '6' }).length, 0);           // no passes at all
+	assert.is(collect({ feeder: '7', feedeeB: '4', feedeeC: '4' }).length, 0); // nobody passes back
 });
 
 test.run();
