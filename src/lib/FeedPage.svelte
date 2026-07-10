@@ -2,6 +2,7 @@
 	import InputField from '$lib/InputField.svelte';
 	import Icon from '$lib/Icon.svelte';
 	import { generateSharedFeeds } from '$lib/feeds.mjs';
+	import Siteswap from '$lib/siteswap.mjs';
 	import { onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { useLocalStorage, feedDefaults, feedUrl } from '$lib/passist.mjs';
@@ -168,6 +169,41 @@
 			onchanged({ feeder, feedee, maxResults });
 	}
 
+	// explain an empty feeder hunt: unjuggleable input, or a two person
+	// pattern that was probably meant as the global sequence
+	function feederProblem(input) {
+		const digits = String(input || '').replace(/[^0-9]/g, '');
+		if (!digits)
+			return null;
+		const grid = 4 * digits.length / (digits.length % 2 ? 1 : 2);
+		const cycle = 2 * digits.length;
+		const passes = [...digits].filter(d => +d % 2 == 1).length;
+		if (passes < 1)
+			return { message: 'this feeder never passes (no odd throws)' };
+		const landings = new Set();
+		for (let t = 0; t < cycle; t += 2) {
+			const h = +digits[(t / 2) % digits.length];
+			if (h > 0 && h % 2 == 0) {
+				const landing = (t + h) % cycle;
+				if (landings.has(landing)) {
+					const problem = { message: 'these selfs collide in the feeder\'s own hands — not juggleable as one juggler\'s sequence' };
+					const global = new Siteswap(digits);
+					if (global.isValid() && Number.isInteger(global.nProps)) {
+						const local = [];
+						const globalCycle = digits.length % 2 ? 2 * digits.length : digits.length;
+						for (let u = 0; u < globalCycle; u += 2)
+							local.push(global.heights[u % digits.length]);
+						problem.suggestion = local.join('');
+					}
+					return problem;
+				}
+				landings.add(landing);
+			}
+		}
+		return null;
+	}
+	$: problem = !searchingFeeders && !feederOptions.length ? feederProblem(feeder) : null;
+
 	function href(result) {
 		return './siteswap/' + result.layers.join('.')
 			+ '?jugglers=3&hands=' + result.hands.map(h => h.replace(/ /g, '-')).join('.');
@@ -251,9 +287,19 @@
 		{/each}
 	</div>
 {:else if !searchingFeeders}
-	<div>
-		<img src=/images/mr_meeseeks_shocked_small.png alt="mr meeseeks is shocked to see no siteswaps">
-	</div>
+	{#if problem}
+		<p class=hint>
+			{problem.message}{#if problem.suggestion}{' '}
+				— did you mean the two person pattern {feeder.replace(/[^0-9]/g, '')}?
+				its feeder half is
+				<a href="./feed?feeder={problem.suggestion}" data-sveltekit-reload>{problem.suggestion}</a>
+			{/if}
+		</p>
+	{:else}
+		<div>
+			<img src=/images/mr_meeseeks_shocked_small.png alt="mr meeseeks is shocked to see no siteswaps">
+		</div>
+	{/if}
 {/if}
 
 {#if selectedFeeder}
