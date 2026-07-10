@@ -25,6 +25,8 @@
 	const spinner = "⣷⣯⣟⡿⢿⣻⣽⣾";
 
 	let list = [];
+	let selectedFeeder = '';
+	let selectedB = '';
 	let truncated = false;
 	let calculating = true;
 	let calctime = 0;
@@ -55,14 +57,21 @@
 		calculating = true;
 		truncated = false;
 		list = [];
+		selectedFeeder = '';
+		selectedB = '';
 		clearInterval(generatorInterval);
 
 		const resultLimit = Math.max(1, Math.min(2000, parseInt(params.maxResults) || 42));
+		// variety over depth: only a few feedee c variations per feedee b,
+		// so several b options show up instead of one b with all its cs
+		const perBranch = Math.max(3, Math.ceil(resultLimit / 8));
+		const branchCounts = new Map();
+		let attempts = 0;
 		const generator = generateFeeds(params);
 
 		generatorInterval = setInterval(() => {
 			while (true) {
-				if (list.length >= resultLimit) {
+				if (list.length >= resultLimit || attempts >= resultLimit * 100) {
 					truncated = true;
 					calctime = ticks / 10;
 					clearInterval(generatorInterval);
@@ -80,7 +89,13 @@
 					list = list;
 					return;
 				} else if (next.value !== undefined) {
-					list.push(next.value);
+					attempts++;
+					const branch = next.value.feeder + '|' + next.value.feedeeB;
+					const count = branchCounts.get(branch) || 0;
+					if (count < perBranch) {
+						branchCounts.set(branch, count + 1);
+						list.push(next.value);
+					}
 				} else {
 					return;
 				}
@@ -97,12 +112,42 @@
 		return './siteswap/' + result.layers.join('.')
 			+ '?jugglers=3&hands=' + result.hands.map(h => h.replace(/ /g, '-')).join('.');
 	}
+
+	// pick the feeder, then feedee b, then feedee c - only combinations
+	// that juggle together are offered
+	function buildGroups(list) {
+		const map = new Map();
+		for (const result of list) {
+			if (!map.has(result.feeder))
+				map.set(result.feeder, { feeder: result.feeder, count: 0, bMap: new Map() });
+			const group = map.get(result.feeder);
+			group.count++;
+			if (!group.bMap.has(result.feedeeB))
+				group.bMap.set(result.feedeeB, []);
+			group.bMap.get(result.feedeeB).push(result);
+		}
+		return [...map.values()];
+	}
+	$: groups = buildGroups(list);
+	$: currentGroup = groups.find(group => group.feeder == selectedFeeder) || groups[0] || null;
+	$: bOptions = currentGroup ? [...currentGroup.bMap.keys()] : [];
+	$: currentB = bOptions.includes(selectedB) ? selectedB : (bOptions[0] || '');
+	$: cResults = currentGroup && currentB ? currentGroup.bMap.get(currentB) : [];
 </script>
 
 <style>
-	ul { list-style-type:none; column-width:16em }
-	span.siteswap { color: #212529 }
 	span.role { color:#868e96 }
+	h5.step { margin:0.8em 0 0.3em 0 }
+	.options { display:flex; flex-flow:row wrap; gap:0.4em }
+	.options button, .options a {
+		font-family:inherit; font-size:0.95em; color:#212529;
+		border:1px solid #ced4da; border-radius:0.25em; background:#fff;
+		padding:0.25em 0.6em; cursor:pointer; text-decoration:none
+	}
+	.options button:hover, .options a:hover { background:#f0f4f8 }
+	.options button.active { background:#007bff; color:#fff; border-color:#007bff }
+	.options button.active .role, .options button.active .count { color:#cfe2ff }
+	span.count { color:#868e96; font-size:0.85em }
 	:global(button.reset svg) {
 		height: 1.2em;
 		color: #495057;
@@ -167,18 +212,35 @@
 
 <h5>{list.length} feeds found{ calculating ? ' so far ' + spinner.charAt(ticks % 8) : (truncated ? ' (limit reached)' : '') + ' in ' + calctime + 's'}</h5>
 
-{#if list.length}
-	<div class=pure-menu>
-		<ul class="pure-menu-list pure-g">
-			{#each list as feed}
-				<li class="pure-menu-item pure-u-1 pure-u-md-1-2 pure-u-lg-1-3">
-					<a class=pure-menu-link href={href(feed)} title="view this feed">
-						<span class=siteswap><span class=role>A</span> {feed.feeder} <span class=role>B</span> {feed.feedeeB} <span class=role>C</span> {feed.feedeeC}</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
+{#if groups.length}
+	<h5 class=step>1 · the feeder</h5>
+	<div class=options>
+		{#each groups as group}
+			<button
+				class:active={group == currentGroup}
+				on:click={e => { selectedFeeder = group.feeder; selectedB = ''; }}
+			><span class=role>A</span> {group.feeder} <span class=count>({group.count})</span></button>
+		{/each}
 	</div>
+
+	{#if currentGroup}
+		<h5 class=step>2 · feedee B</h5>
+		<div class=options>
+			{#each bOptions as b}
+				<button
+					class:active={b == currentB}
+					on:click={e => { selectedB = b; }}
+				><span class=role>B</span> {b} <span class=count>({currentGroup.bMap.get(b).length})</span></button>
+			{/each}
+		</div>
+
+		<h5 class=step>3 · feedee C — pick one to watch</h5>
+		<div class=options>
+			{#each cResults as result}
+				<a href={href(result)} title="view this feed"><span class=role>C</span> {result.feedeeC} ▶</a>
+			{/each}
+		</div>
+	{/if}
 {:else if !calculating}
 	<div>
 		<img src=/images/mr_meeseeks_shocked_small.png alt="mr meeseeks is shocked to see no siteswaps">
