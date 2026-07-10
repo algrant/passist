@@ -42,111 +42,46 @@ function lcm(a, b)
 }
 
 /*
- * feed wizard: generate four-handed feeds where everybody juggles at the
- * same tempo - the feeder on the even beats, both feedees together on the
- * odd beats (half a beat behind the feeder), ghost hands
- *   Ar _ Al _  |  _ Br _ Bl  |  _ Cr _ Cl
+ * shared-feedee four-handed feeds: both feedees juggle the same local
+ * pattern, feedee c starting sigma beats after feedee b - so a feed is
+ * described by just two sequences, the feeder's and the feedees'.
+ * everybody at the same tempo, the feeder on the even beats, both
+ * feedees on the odd beats, ghost hands Ar _ Al _ | _ Br _ Bl | _ Cr _ Cl
  *
- * params: feeder / feedeeB / feedeeC - each juggler's own throw sequence
- * in four-handed heights (digits; odd heights are passes), or '' to be
- * generated; at least one must be given
+ * params:
+ *  feeder      the feeder's own throws (four-handed digits, odd = pass), or ''
+ *  feedee      the feedees' shared throws, or ''
+ *  lockFeeder  only yield feeds whose feeder reads exactly like this
+ *  feedersOnly one result per distinct feeder is enough (stage one of
+ *              the wizard)
  *
- * which feedee a feeder pass goes to is part of the search: both feedees
- * have a hand on every landing beat, the pass letter decides
- *
- * yields { layers, hands, feeder, feedeeB, feedeeC } (locals as spaced
- * token strings) and undefined regularly to let the ui breathe
+ * yields { feeder, feedee, layers, hands } and undefined regularly
  */
-function* generateFeeds(params)
+function* generateSharedFeeds(params)
 {
-	const inputs = ['feeder', 'feedeeB', 'feedeeC'].map(key =>
-		String(params[key] || '').replace(/[^0-9]/g, ''));
-	if (!inputs.some(input => input.length))
+	const feederInput = String(params.feeder || '').replace(/[^0-9]/g, '');
+	const feedeeInput = String(params.feedee || '').replace(/[^0-9]/g, '');
+	const lockFeeder = params.lockFeeder || null;
+	const feedersOnly = !!params.feedersOnly;
+	if (!feederInput && !feedeeInput)
 		return;
-	if (inputs.some(input => input.length > 12))
+	if (feederInput.length > 12 || feedeeInput.length > 12)
 		return;
 
 	let gridPeriod = 4;
-	for (const input of inputs) {
-		if (input)
-			gridPeriod = lcm(gridPeriod, 2 * input.length);
-	}
+	if (feederInput)
+		gridPeriod = lcm(gridPeriod, 2 * feederInput.length);
+	if (feedeeInput)
+		gridPeriod = lcm(gridPeriod, 2 * feedeeInput.length);
 	if (gridPeriod > 48)
 		return;
 
-	// slots: layer 0 on the even beats, layers 1 and 2 both on the odd beats
-	const slotKey = (layer, t) => layer * gridPeriod + t;
-	const slots = [];
+	const feederBeats = [];
 	for (let t = 0; t < gridPeriod; t += 2)
-		slots.push({ layer: 0, t });
-	for (let layer = 1; layer <= 2; layer++) {
-		for (let t = 1; t < gridPeriod; t += 2)
-			slots.push({ layer, t });
-	}
-
-	// fixed throws from the inputs
-	const heights = {};      // slotKey -> height
-	const landed = {};       // slotKey -> true
-	const open = [];
-	const feederPasses = []; // fixed feeder passes: the target is a choice
-	for (const slot of slots) {
-		const input = inputs[slot.layer];
-		if (!input) {
-			open.push(slot);
-			continue;
-		}
-		const index = slot.layer == 0 ? slot.t / 2 : (slot.t - 1) / 2;
-		const h = +input[index % input.length];
-		heights[slotKey(slot.layer, slot.t)] = h;
-		if (h == 0)
-			continue;
-		const landing = (slot.t + h) % gridPeriod;
-		if (slot.layer == 0 && h % 2 == 1) {
-			feederPasses.push({ t: slot.t, landing });
-		} else {
-			// selfs stay in their layer, feedee passes go to the feeder
-			const target = h % 2 == 0 ? slot.layer : 0;
-			const key = slotKey(target, landing);
-			if (landed[key])
-				return; // collision within the fixed throws
-			landed[key] = true;
-		}
-	}
-	// nothing may land on a fixed zero
-	const throwsAt = key => !(key in heights) || heights[key] > 0;
-	for (const key of Object.keys(landed)) {
-		if (!throwsAt(+key))
-			return;
-	}
-
-	// enumerate the target assignments of the fixed feeder passes first,
-	// then round robin between them, so every feeder variant appears early
-	// instead of the first one hogging the result budget
-	const passTargets = new Array(feederPasses.length).fill(0);
-	const assignments = [];
-	const symmetric = !inputs[1] && !inputs[2];
-	const collectTargets = index => {
-		if (index == feederPasses.length) {
-			// a fixed feeder with several passes must reach both feedees
-			if (feederPasses.length >= 2 && (!passTargets.includes(1) || !passTargets.includes(2)))
-				return;
-			assignments.push({ passTargets: passTargets.slice(), landed: { ...landed } });
-			return;
-		}
-		const lastTarget = index == 0 && symmetric ? 1 : 2;
-		for (let target = 1; target <= lastTarget; target++) {
-			const key = slotKey(target, feederPasses[index].landing);
-			if (landed[key])
-				continue;
-			if (!throwsAt(key))
-				continue;
-			landed[key] = true;
-			passTargets[index] = target;
-			collectTargets(index + 1);
-			delete landed[key];
-		}
-	};
-	collectTargets(0);
+		feederBeats.push(t);
+	const feedeeBeats = [];
+	for (let t = 1; t < gridPeriod; t += 2)
+		feedeeBeats.push(t);
 
 	// locals repeat with the grid, show the smallest period
 	const reduceTokens = tokens => {
@@ -159,129 +94,317 @@ function* generateFeeds(params)
 		return tokens;
 	};
 
-	function* runAssignment(assignment) {
-		const myLanded = assignment.landed;
-		const needs = slots.filter(slot => {
-			const key = slotKey(slot.layer, slot.t);
-			if (key in heights && heights[key] == 0)
-				return false;
-			return !myLanded[key];
-		});
-		if (needs.length != open.length)
+	const seenFeeders = new Set();
+	const seenFeeds = new Set();
+
+	// assemble a full grid from the feeder tokens and feedee b's tokens
+	// (feedee c plays the same sigma beats later), check it juggles
+	function* finish(feederTokens, bTokens, sigma) {
+		const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
+		const feederLocal = [];
+		const feedeeLocal = [];
+		for (const t of feederBeats) {
+			layers[0][t] = feederTokens[t];
+			feederLocal.push(feederTokens[t]);
+		}
+		for (const t of feedeeBeats) {
+			layers[1][t] = bTokens[t];
+			layers[2][t] = bTokens[((t - sigma) % gridPeriod + gridPeriod) % gridPeriod];
+			feedeeLocal.push(bTokens[t]);
+		}
+		const feeder = reduceTokens(feederLocal).join(' ');
+		const feedee = reduceTokens(feedeeLocal).join(' ');
+		if (lockFeeder && feeder != lockFeeder)
 			return;
-		const usedNeed = new Array(needs.length).fill(false);
-		const assigned = {};
-		let ops = 0;
+		if (feedersOnly && seenFeeders.has(feeder))
+			return;
+		const feedKey = feeder + '|' + feedee;
+		if (seenFeeds.has(feedKey))
+			return;
+		// a feed engages both feedees, fed and passing back
+		if (!feederLocal.some(token => token.includes('b')) || !feederLocal.some(token => token.includes('c')))
+			return;
+		if (!feedeeLocal.some(token => token.includes('a')))
+			return;
+		const hands = [
+			'Ar _ Al _',
+			'_ Br _ Bl',
+			'_ Cr _ Cl',
+		];
+		const realised = realiseFeed(layers.map(tokens => tokens.join('')), hands);
+		if (!realised)
+			return;
+		seenFeeders.add(feeder);
+		seenFeeds.add(feedKey);
+		yield { feeder, feedee, layers: realised.layers, hands: realised.hands };
+	}
 
-		const buildResult = () => {
-			const layers = Array.from({ length: 3 }, () => new Array(gridPeriod).fill('0'));
-			const locals = [[], [], []];
-			let passNo = 0;
-			for (const slot of slots) {
-				const key = slotKey(slot.layer, slot.t);
-				const h = key in heights ? heights[key] : assigned[key];
-				let token = String(h);
-				if (h > 0) {
-					let target = slot.layer;
-					if (slot.layer == 0 && h % 2 == 1)
-						target = key in heights ? assignment.passTargets[passNo++] : assigned[key + '_target'];
-					else if (slot.layer > 0 && h % 2 == 1)
-						target = 0;
-					if (target != slot.layer)
-						token = tokenString(h, target, slot.layer);
+	let ops = 0;
+	function* breathe() {
+		ops += 1;
+		if (ops % 500 == 0)
+			yield;
+	}
+
+	// natural throws first, all cycle wraps up to height 9
+	const heightOptions = (from, to, pass) => {
+		const base = ((to - from) % gridPeriod + gridPeriod) % gridPeriod;
+		const options = [];
+		for (let h = base == 0 ? gridPeriod : base; h <= 9; h += gridPeriod)
+			options.push(h);
+		options.sort((a, b) => Math.abs(a - (pass ? 7 : 6)) - Math.abs(b - (pass ? 7 : 6)));
+		return options;
+	};
+
+	if (feederInput) {
+		// the feeder is given: enumerate which feedee gets which pass, the
+		// shift between the feedees, and (unless given) the feedees' pattern
+		const feederHeights = {};
+		const passBeats = [];
+		const selfLandings = new Set();
+		for (const t of feederBeats) {
+			const h = +feederInput[(t / 2) % feederInput.length];
+			feederHeights[t] = h;
+			if (h == 0)
+				continue;
+			if (h % 2 == 1)
+				passBeats.push(t);
+			else
+				selfLandings.add((t + h) % gridPeriod);
+		}
+		if (passBeats.length < 2)
+			return; // cannot engage two feedees
+
+		// feeder slots that need a feedee pass
+		const unserved = feederBeats.filter(t => !selfLandings.has(t));
+
+		const targets = new Array(passBeats.length).fill(1);
+		const chooseTargets = function* (index) {
+			yield* breathe();
+			if (index < passBeats.length) {
+				// the first pass always goes to b, feedees are interchangeable
+				const choices = index == 0 ? [1] : [1, 2];
+				for (const target of choices) {
+					targets[index] = target;
+					yield* chooseTargets(index + 1);
 				}
-				layers[slot.layer][slot.t] = token;
-				locals[slot.layer].push(token);
-			}
-			// a feed needs both feedees engaged: fed by the feeder and passing back
-			for (let m = 1; m <= 2; m++) {
-				if (!locals[0].some(token => token.includes(LAYER_CHARS[m])))
-					return null;
-				if (!locals[m].some(token => token.includes('a')))
-					return null;
-			}
-			const hands = [
-				'Ar _ Al _',
-				'_ Br _ Bl',
-				'_ Cr _ Cl',
-			];
-			const realised = realiseFeed(layers.map(tokens => tokens.join('')), hands);
-			if (!realised)
-				return null;
-			return {
-				layers: realised.layers,
-				hands: realised.hands,
-				feeder: reduceTokens(locals[0]).join(' '),
-				feedeeB: reduceTokens(locals[1]).join(' '),
-				feedeeC: reduceTokens(locals[2]).join(' '),
-			};
-		};
-
-		function* fillOpen(position) {
-			ops += 1;
-			if (ops % 1000 == 0)
-				yield;
-
-			if (position == open.length) {
-				const result = buildResult();
-				if (result)
-					yield result;
 				return;
 			}
-			const slot = open[position];
-			// most natural throws first: selfs around a local 3, passes around 3.5
+			if (!targets.includes(1) || !targets.includes(2))
+				return;
+			// landing beats per feedee must not collide
+			const fedByTarget = [[], []];
+			const collision = {};
+			let clash = false;
+			passBeats.forEach((t, i) => {
+				const landing = (t + feederHeights[t]) % gridPeriod;
+				const key = targets[i] + ':' + landing;
+				if (collision[key])
+					clash = true;
+				collision[key] = true;
+				fedByTarget[targets[i] - 1].push(landing);
+			});
+			if (clash)
+				return;
+			const bFed = fedByTarget[0].sort((x, y) => x - y);
+			const cFed = fedByTarget[1].sort((x, y) => x - y);
+			if (bFed.length != cFed.length)
+				return; // shared pattern needs an even share
+
+			// the shift between the feedees: c is fed like b, sigma later
+			for (let sigma = 2; sigma < gridPeriod; sigma += 2) {
+				const shifted = bFed.map(t => (t + sigma) % gridPeriod).sort((x, y) => x - y);
+				if (!shifted.every((t, i) => t == cFed[i]))
+					continue;
+				yield* trySigma(sigma);
+			}
+
+			function* trySigma(sigma) {
+				const feederTokens = {};
+				passBeats.forEach((t, i) => {
+					feederTokens[t] = tokenString(feederHeights[t], targets[i], 0);
+				});
+				for (const t of feederBeats) {
+					if (!(t in feederTokens))
+						feederTokens[t] = String(feederHeights[t]);
+				}
+
+				if (feedeeInput) {
+					// everything fixed: just check it
+					const bTokens = {};
+					for (const t of feedeeBeats) {
+						const h = +feedeeInput[((t - 1) / 2) % feedeeInput.length];
+						bTokens[t] = h > 0 && h % 2 == 1 ? tokenString(h, 0, 1) : String(h);
+					}
+					yield* finish(feederTokens, bTokens, sigma);
+					return;
+				}
+
+				// b's unserved beats and b's share of the feeder's needs:
+				// chains of unserved feeder slots sigma apart alternate
+				// between the feedees
+				const inUnserved = new Set(unserved);
+				const visited = new Set();
+				const chains = [];
+				let broken = false;
+				for (const u of unserved) {
+					if (visited.has(u))
+						continue;
+					// walk to the start of the chain
+					let start = u;
+					const guard = new Set();
+					while (inUnserved.has(((start - sigma) % gridPeriod + gridPeriod) % gridPeriod)) {
+						start = ((start - sigma) % gridPeriod + gridPeriod) % gridPeriod;
+						if (guard.has(start))
+							break; // full cycle
+						guard.add(start);
+					}
+					const chain = [];
+					let t = start;
+					while (inUnserved.has(t) && !visited.has(t)) {
+						visited.add(t);
+						chain.push(t);
+						t = (t + sigma) % gridPeriod;
+					}
+					const cyclic = t == start && chain.length > 1;
+					if (chain.length % 2)
+						broken = true;
+					chains.push({ chain, cyclic });
+				}
+				if (broken)
+					return;
+
+				// cyclic chains offer two alternations, open chains start with b
+				const cyclicChains = chains.filter(c => c.cyclic);
+				const totalChoices = 1 << cyclicChains.length;
+				for (let mask = 0; mask < totalChoices; mask++) {
+					const uB = [];
+					let cyclicIndex = 0;
+					for (const { chain, cyclic } of chains) {
+						const offset = cyclic ? ((mask >> cyclicIndex++) & 1) : 0;
+						for (let i = offset; i < chain.length; i += 2)
+							uB.push(chain[i]);
+					}
+					yield* solveFeedee(feederTokens, sigma, uB);
+				}
+			}
+
+			function* solveFeedee(feederTokens, sigma, uB) {
+				// feedee b: every beat throws; needs are b's beats not fed by
+				// the feeder plus b's share of the feeder's needs
+				const fed = new Set(bFed);
+				const needs = [];
+				for (const t of feedeeBeats) {
+					if (!fed.has(t))
+						needs.push({ t, pass: false });
+				}
+				for (const u of uB)
+					needs.push({ t: u, pass: true });
+				if (needs.length != feedeeBeats.length)
+					return;
+
+				const used = new Array(needs.length).fill(false);
+				const bTokens = {};
+				const fill = function* (position) {
+					yield* breathe();
+					if (position == feedeeBeats.length) {
+						yield* finish(feederTokens, { ...bTokens }, sigma);
+						return;
+					}
+					const t = feedeeBeats[position];
+					const candidates = [];
+					for (let n = 0; n < needs.length; n++) {
+						if (used[n])
+							continue;
+						for (const h of heightOptions(t, needs[n].t, needs[n].pass))
+							candidates.push({ n, h, score: Math.abs(h - (needs[n].pass ? 7 : 6)) });
+					}
+					candidates.sort((a, b) => a.score - b.score);
+					for (const candidate of candidates) {
+						used[candidate.n] = true;
+						bTokens[t] = needs[candidate.n].pass
+							? tokenString(candidate.h, 0, 1)
+							: String(candidate.h);
+						yield* fill(position + 1);
+						used[candidate.n] = false;
+					}
+					delete bTokens[t];
+				};
+				yield* fill(0);
+			}
+		};
+		yield* chooseTargets(0);
+		return;
+	}
+
+	// the feedees are given, the feeder is generated: for every shift the
+	// feeder's open beats are matched with everything still unserved
+	for (let sigma = 2; sigma < gridPeriod; sigma += 2) {
+		const bTokens = {};
+		const landedFeedee = [new Set(), new Set()]; // per feedee layer
+		let feederNeedsFromFeedees = [];
+		for (const t of feedeeBeats) {
+			const h = +feedeeInput[((t - 1) / 2) % feedeeInput.length];
+			bTokens[t] = h > 0 && h % 2 == 1 ? tokenString(h, 0, 1) : String(h);
+			if (h == 0)
+				continue;
+			if (h % 2 == 0) {
+				landedFeedee[0].add((t + h) % gridPeriod);
+				landedFeedee[1].add((t + h + sigma) % gridPeriod);
+			} else {
+				feederNeedsFromFeedees.push((t + h) % gridPeriod, (t + h + sigma) % gridPeriod);
+			}
+		}
+		// feeder slots each get exactly one landing (feedee passes cover some)
+		const feederLanded = new Set(feederNeedsFromFeedees);
+		if (feederLanded.size != feederNeedsFromFeedees.length)
+			continue; // the feedees' passes collide in the feeder's hands
+
+		const needs = [];
+		for (const t of feederBeats) {
+			if (!feederLanded.has(t))
+				needs.push({ layer: 0, t });
+		}
+		// feedee slots not covered by their own selfs need a feeder pass
+		for (const t of feedeeBeats) {
+			if (!landedFeedee[0].has(t))
+				needs.push({ layer: 1, t });
+			if (!landedFeedee[1].has(t))
+				needs.push({ layer: 2, t });
+		}
+		if (needs.length != feederBeats.length)
+			continue;
+
+		const used = new Array(needs.length).fill(false);
+		const feederTokens = {};
+		const fill = function* (position) {
+			yield* breathe();
+			if (position == feederBeats.length) {
+				yield* finish({ ...feederTokens }, bTokens, sigma);
+				return;
+			}
+			const t = feederBeats[position];
 			const candidates = [];
 			for (let n = 0; n < needs.length; n++) {
-				if (usedNeed[n])
+				if (used[n])
 					continue;
-				const need = needs[n];
-				// feedees only self or pass to the feeder
-				if (slot.layer > 0 && need.layer != slot.layer && need.layer != 0)
-					continue;
-				const pass = need.layer != slot.layer;
-				const base = ((need.t - slot.t) % gridPeriod + gridPeriod) % gridPeriod;
-				for (let h = base == 0 ? gridPeriod : base; h <= 9; h += gridPeriod)
+				const pass = needs[n].layer > 0;
+				for (const h of heightOptions(t, needs[n].t, pass))
 					candidates.push({ n, h, score: Math.abs(h - (pass ? 7 : 6)) });
 			}
 			candidates.sort((a, b) => a.score - b.score);
 			for (const candidate of candidates) {
 				const need = needs[candidate.n];
-				usedNeed[candidate.n] = true;
-				assigned[slotKey(slot.layer, slot.t)] = candidate.h;
-				if (slot.layer == 0 && candidate.h % 2 == 1)
-					assigned[slotKey(slot.layer, slot.t) + '_target'] = need.layer;
-				yield* fillOpen(position + 1);
-				usedNeed[candidate.n] = false;
+				used[candidate.n] = true;
+				feederTokens[t] = need.layer > 0
+					? tokenString(candidate.h, need.layer, 0)
+					: String(candidate.h);
+				yield* fill(position + 1);
+				used[candidate.n] = false;
 			}
-			delete assigned[slotKey(slot.layer, slot.t)];
-		}
-
-		yield* fillOpen(0);
-	}
-
-	const runners = assignments.map(assignment => runAssignment(assignment));
-	const seen = new Set();
-	let alive = runners.length;
-	while (alive > 0) {
-		for (let i = 0; i < runners.length; i++) {
-			if (!runners[i])
-				continue;
-			const next = runners[i].next();
-			if (next.done) {
-				runners[i] = null;
-				alive--;
-				continue;
-			}
-			if (next.value === undefined) {
-				yield; // let the ui breathe, then continue with the next runner
-				continue;
-			}
-			const key = next.value.feeder + '|' + next.value.feedeeB + '|' + next.value.feedeeC;
-			if (!seen.has(key)) {
-				seen.add(key);
-				yield next.value;
-			}
-		}
+			delete feederTokens[t];
+		};
+		yield* fill(0);
 	}
 }
 
@@ -383,5 +506,5 @@ function feedSplitSync(layered, splitLayer)
 
 export {
 	feedSplitSync,
-	generateFeeds,
+	generateSharedFeeds,
 };

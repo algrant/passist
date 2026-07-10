@@ -4,7 +4,7 @@ export function load({ url }) {
 	const props = {};
 
 	// naming any juggler means the absent ones are to be generated
-	const anyJuggler = ['feeder', 'b', 'c'].some(urlKey => url.searchParams.get(urlKey));
+	const anyJuggler = ['feeder', 'feedee'].some(urlKey => url.searchParams.get(urlKey));
 
 	for (const [key, urlKey] of Object.entries(feedKeys)) {
 		const val = url.searchParams.get(urlKey)

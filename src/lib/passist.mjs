@@ -115,15 +115,13 @@ function prechacUrl(p)
 
 const feedDefaults = {
 	feeder: '876',
-	feedeeB: '',
-	feedeeC: '',
+	feedee: '',
 	maxResults: 42,
 };
 
 const feedKeys = {
 		feeder: 'feeder',
-		feedeeB: 'b',
-		feedeeC: 'c',
+		feedee: 'feedee',
 		maxResults: 'results',
 };
 

@@ -1,7 +1,7 @@
 <script>
 	import InputField from '$lib/InputField.svelte';
 	import Icon from '$lib/Icon.svelte';
-	import { generateFeeds } from '$lib/feeds.mjs';
+	import { generateSharedFeeds } from '$lib/feeds.mjs';
 	import { onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { useLocalStorage, feedDefaults, feedUrl } from '$lib/passist.mjs';
@@ -15,36 +15,69 @@
 			params[key] = val;
 	}
 
-	// one feeder passes with two feedees; fill in what you know (throws in
-	// four-handed heights, odd numbers pass), the rest is generated
-	let { feeder, feedeeB, feedeeC, maxResults } = params;
+	// one feeder passes with two feedees who both juggle the same pattern,
+	// one of them a few beats later; fill in what you know
+	let { feeder, feedee, maxResults } = params;
 	let hasDefaultParams;
 
-	$: hasDefaultParams = JSON.stringify({ feeder, feedeeB, feedeeC, maxResults }) == JSON.stringify(feedDefaults);
+	$: hasDefaultParams = JSON.stringify({ feeder, feedee, maxResults }) == JSON.stringify(feedDefaults);
 
 	const spinner = "⣷⣯⣟⡿⢿⣻⣽⣾";
 
-	let list = [];
+	let feederOptions = [];
 	let selectedFeeder = '';
-	let selectedB = '';
-	let truncated = false;
-	let calculating = true;
-	let calctime = 0;
+	let feeds = [];
+	let searchingFeeders = false;
+	let searchingFeeds = false;
 	let ticks = 0;
-	let generatorInterval;
+	let feederInterval;
+	let feedInterval;
 	let timer;
 	onMount(() => {
 		timer = setInterval(() => {
 			ticks += 1;
-			if (calculating && (ticks % 10 == 0)) {
-				list = list;
+			if ((searchingFeeders || searchingFeeds) && (ticks % 10 == 0)) {
+				feederOptions = feederOptions;
+				feeds = feeds;
 			}
 		}, 100);
 	});
 	onDestroy(() => {
 		clearInterval(timer);
-		clearInterval(generatorInterval);
+		clearInterval(feederInterval);
+		clearInterval(feedInterval);
 	});
+
+	// feeders sort shortest first, then evenly shared passes
+	function feederOrder(feeder) {
+		const tokens = feeder.split(' ');
+		const toB = tokens.filter(token => token.includes('b')).length;
+		const toC = tokens.filter(token => token.includes('c')).length;
+		return [tokens.length, Math.abs(toB - toC)];
+	}
+	function sortFeeders(options) {
+		return [...options].sort((x, y) => {
+			const a = feederOrder(x);
+			const b = feederOrder(y);
+			return a[0] - b[0] || a[1] - b[1];
+		});
+	}
+
+	// most natural feedee patterns first
+	function feedeeScore(feedee) {
+		let score = 0;
+		for (const token of feedee.split(' ')) {
+			const h = parseInt(token);
+			score += Math.abs(h - (token.includes('a') ? 7 : 6));
+		}
+		return score;
+	}
+
+	function runLimit() {
+		return Math.max(1, Math.min(2000, parseInt(maxResults) || 42));
+	}
+
+	// stage one: hunt for feeder patterns
 	const onchanged = (params) => {
 
 		if (browser === true && window && location)
@@ -54,96 +87,91 @@
 			localStorage.setItem("feedParams", JSON.stringify(params));
 
 		ticks = 0;
-		calculating = true;
-		truncated = false;
-		list = [];
+		searchingFeeders = true;
+		feederOptions = [];
 		selectedFeeder = '';
-		selectedB = '';
-		clearInterval(generatorInterval);
+		feeds = [];
+		clearInterval(feederInterval);
+		clearInterval(feedInterval);
 
-		const resultLimit = Math.max(1, Math.min(2000, parseInt(params.maxResults) || 42));
-		// variety over depth: only a few feedee c variations per feedee b,
-		// so several b options show up instead of one b with all its cs
-		const perBranch = Math.max(3, Math.ceil(resultLimit / 8));
-		const branchCounts = new Map();
-		let attempts = 0;
-		const generator = generateFeeds(params);
+		const limit = runLimit();
+		let pulls = 0;
+		const generator = generateSharedFeeds({ feeder: params.feeder, feedee: params.feedee, feedersOnly: true });
 
-		generatorInterval = setInterval(() => {
+		feederInterval = setInterval(() => {
 			while (true) {
-				if (list.length >= resultLimit || attempts >= resultLimit * 100) {
-					truncated = true;
-					calctime = ticks / 10;
-					clearInterval(generatorInterval);
-					generatorInterval = undefined;
-					calculating = false;
-					list = list;
+				if (feederOptions.length >= limit || pulls >= 200000) {
+					stopFeederSearch();
 					return;
 				}
 				const next = generator.next();
+				pulls++;
 				if (next.done) {
-					calctime = ticks / 10;
-					clearInterval(generatorInterval);
-					generatorInterval = undefined;
-					calculating = false;
-					list = list;
+					stopFeederSearch();
 					return;
 				} else if (next.value !== undefined) {
-					attempts++;
-					const branch = next.value.feeder + '|' + next.value.feedeeB;
-					const count = branchCounts.get(branch) || 0;
-					if (count < perBranch) {
-						branchCounts.set(branch, count + 1);
-						list.push(next.value);
-					}
+					feederOptions = sortFeeders([...feederOptions, next.value.feeder]);
+					if (!selectedFeeder)
+						selectFeeder(feederOptions[0]);
 				} else {
 					return;
 				}
 			}
 		}, 0);
 	};
+	function stopFeederSearch() {
+		clearInterval(feederInterval);
+		feederInterval = undefined;
+		searchingFeeders = false;
+		feederOptions = feederOptions;
+	}
+
+	// stage two: hunt for feedee patterns against the chosen feeder
+	function selectFeeder(option) {
+		selectedFeeder = option;
+		feeds = [];
+		searchingFeeds = true;
+		clearInterval(feedInterval);
+
+		const limit = runLimit();
+		let pulls = 0;
+		const generator = generateSharedFeeds({ feeder, feedee, lockFeeder: option });
+
+		feedInterval = setInterval(() => {
+			while (true) {
+				if (feeds.length >= limit || pulls >= 200000) {
+					stopFeedSearch();
+					return;
+				}
+				const next = generator.next();
+				pulls++;
+				if (next.done) {
+					stopFeedSearch();
+					return;
+				} else if (next.value !== undefined) {
+					feeds = [...feeds, next.value].sort((a, b) => feedeeScore(a.feedee) - feedeeScore(b.feedee));
+				} else {
+					return;
+				}
+			}
+		}, 0);
+	}
+	function stopFeedSearch() {
+		clearInterval(feedInterval);
+		feedInterval = undefined;
+		searchingFeeds = false;
+		feeds = feeds;
+	}
 
 	$: {
 		if (browser === true)
-			onchanged({ feeder, feedeeB, feedeeC, maxResults });
+			onchanged({ feeder, feedee, maxResults });
 	}
 
 	function href(result) {
 		return './siteswap/' + result.layers.join('.')
 			+ '?jugglers=3&hands=' + result.hands.map(h => h.replace(/ /g, '-')).join('.');
 	}
-
-	// pick the feeder, then feedee b, then feedee c - only combinations
-	// that juggle together are offered
-	// feeders sort shortest first, then evenly shared passes, lopsided last
-	function feederOrder(feeder) {
-		const tokens = feeder.split(' ');
-		const toB = tokens.filter(token => token.includes('b')).length;
-		const toC = tokens.filter(token => token.includes('c')).length;
-		return [tokens.length, Math.abs(toB - toC)];
-	}
-	function buildGroups(list) {
-		const map = new Map();
-		for (const result of list) {
-			if (!map.has(result.feeder))
-				map.set(result.feeder, { feeder: result.feeder, count: 0, bMap: new Map() });
-			const group = map.get(result.feeder);
-			group.count++;
-			if (!group.bMap.has(result.feedeeB))
-				group.bMap.set(result.feedeeB, []);
-			group.bMap.get(result.feedeeB).push(result);
-		}
-		return [...map.values()].sort((x, y) => {
-			const a = feederOrder(x.feeder);
-			const b = feederOrder(y.feeder);
-			return a[0] - b[0] || a[1] - b[1];
-		});
-	}
-	$: groups = buildGroups(list);
-	$: currentGroup = groups.find(group => group.feeder == selectedFeeder) || groups[0] || null;
-	$: bOptions = currentGroup ? [...currentGroup.bMap.keys()] : [];
-	$: currentB = bOptions.includes(selectedB) ? selectedB : (bOptions[0] || '');
-	$: cResults = currentGroup && currentB ? currentGroup.bMap.get(currentB) : [];
 </script>
 
 <style>
@@ -157,8 +185,7 @@
 	}
 	.options button:hover, .options a:hover { background:#f0f4f8 }
 	.options button.active { background:#007bff; color:#fff; border-color:#007bff }
-	.options button.active .role, .options button.active .count { color:#cfe2ff }
-	span.count { color:#868e96; font-size:0.85em }
+	.options button.active .role { color:#cfe2ff }
 	:global(button.reset svg) {
 		height: 1.2em;
 		color: #495057;
@@ -178,20 +205,11 @@
 	/>
 
 	<InputField
-		bind:value={feedeeB}
+		bind:value={feedee}
 		type=search
-		id=feedeeB
-		label='Feedee B'
-		title="Feedee B's own throws (e.g. 474); leave empty to generate"
-		attr={{ size: 8 }}
-	/>
-
-	<InputField
-		bind:value={feedeeC}
-		type=search
-		id=feedeeC
-		label='Feedee C'
-		title="Feedee C's own throws; leave empty to generate"
+		id=feedee
+		label='Feedees'
+		title="The feedees' shared throws (both juggle the same pattern, e.g. 76); leave empty to generate"
 		attr={{ size: 8 }}
 	/>
 
@@ -208,7 +226,7 @@
 		<button
 			class="pure-button reset"
 			title="reset to example values"
-			on:click={e => ({ feeder, feedeeB, feedeeC, maxResults } = feedDefaults) }
+			on:click={e => ({ feeder, feedee, maxResults } = feedDefaults) }
 		>
 			<Icon type=reload/>
 		</button>
@@ -216,44 +234,33 @@
 </div>
 
 <p class=hint>
-	One feeder (A) passes with two feedees who only pass back. Throws are each
-	juggler's own sequence in four-handed heights (odd numbers are passes) —
-	fill in any jugglers you know, the others are generated.
+	One feeder (A) passes with two feedees, who both juggle the same pattern
+	a few beats apart. Throws are each juggler's own sequence in four-handed
+	heights (odd numbers are passes) — fill in what you know, the rest is
+	generated.
 </p>
 
-<h5>{list.length} feeds found{ calculating ? ' so far ' + spinner.charAt(ticks % 8) : (truncated ? ' (limit reached)' : '') + ' in ' + calctime + 's'}</h5>
-
-{#if groups.length}
-	<h5 class=step>1 · the feeder</h5>
+<h5 class=step>1 · the feeder {#if searchingFeeders}{spinner.charAt(ticks % 8)}{:else}({feederOptions.length}){/if}</h5>
+{#if feederOptions.length}
 	<div class=options>
-		{#each groups as group}
+		{#each feederOptions as option}
 			<button
-				class:active={group == currentGroup}
-				on:click={e => { selectedFeeder = group.feeder; selectedB = ''; }}
-			><span class=role>A</span> {group.feeder} <span class=count>({group.count})</span></button>
+				class:active={option == selectedFeeder}
+				on:click={e => selectFeeder(option)}
+			><span class=role>A</span> {option}</button>
 		{/each}
 	</div>
-
-	{#if currentGroup}
-		<h5 class=step>2 · feedee B</h5>
-		<div class=options>
-			{#each bOptions as b}
-				<button
-					class:active={b == currentB}
-					on:click={e => { selectedB = b; }}
-				><span class=role>B</span> {b} <span class=count>({currentGroup.bMap.get(b).length})</span></button>
-			{/each}
-		</div>
-
-		<h5 class=step>3 · feedee C — pick one to watch</h5>
-		<div class=options>
-			{#each cResults as result}
-				<a href={href(result)} title="view this feed"><span class=role>C</span> {result.feedeeC} ▶</a>
-			{/each}
-		</div>
-	{/if}
-{:else if !calculating}
+{:else if !searchingFeeders}
 	<div>
 		<img src=/images/mr_meeseeks_shocked_small.png alt="mr meeseeks is shocked to see no siteswaps">
+	</div>
+{/if}
+
+{#if selectedFeeder}
+	<h5 class=step>2 · the feedees — pick one to watch {#if searchingFeeds}{spinner.charAt(ticks % 8)}{:else}({feeds.length}){/if}</h5>
+	<div class=options>
+		{#each feeds as result}
+			<a href={href(result)} title="view this feed"><span class=role>B C</span> {result.feedee} ▶</a>
+		{/each}
 	</div>
 {/if}

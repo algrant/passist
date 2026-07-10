@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import { feedSplitSync, generateFeeds } from '../src/lib/feeds.mjs';
+import { feedSplitSync, generateSharedFeeds } from '../src/lib/feeds.mjs';
 import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '../src/lib/layeredsiteswap.mjs';
 
 test('sync feed splits reproduce the classics', () => {
@@ -24,51 +24,56 @@ test('sync feed splits reproduce the classics', () => {
 
 function collect(params, limit = 300) {
 	const out = [];
-	for (const r of generateFeeds(params)) {
+	let pulls = 0;
+	for (const r of generateSharedFeeds(params)) {
+		pulls++;
 		if (r !== undefined)
 			out.push(r);
-		if (out.length >= limit)
+		if (out.length >= limit || pulls > 500000)
 			break;
 	}
 	return out;
 }
 
-test('feed wizard: everybody at the same tempo', () => {
-	const feeds = collect({ feeder: '7' });
-	assert.ok(feeds.length > 0);
-	// the most natural completion comes first: the classic one count feed
-	// with both feedees juggling a two count
-	assert.is(feeds[0].feeder, '7b 7c');
-	assert.is(feeds[0].feedeeB, '7a 6');
-	assert.is(feeds[0].feedeeC, '6 7a');
-	// unison ghost hands, both feedees on every odd beat
-	assert.equal(feeds[0].hands, ['Ar _ Al _', '_ Br _ Bl', '_ Cr _ Cl']);
-	// every result engages both feedees
-	for (const f of feeds) {
-		assert.ok(f.feeder.includes('b') && f.feeder.includes('c'), f.feeder);
-		assert.ok(f.feedeeB.includes('a') && f.feedeeC.includes('a'));
-	}
+test('shared feeds: feeder stage', () => {
+	assert.equal(collect({ feeder: '7', feedersOnly: true }).map(r => r.feeder), ['7b 7c']);
+
+	// 677: round robin, alternating and double serving - lopsided
+	// distributions cannot host a shared feedee pattern
+	const feeders677 = collect({ feeder: '677', feedersOnly: true }).map(r => r.feeder).sort();
+	assert.equal(feeders677, ['6 7b 7b 6 7c 7c', '6 7b 7c', '6 7b 7c 6 7c 7b']);
 });
 
-test('feed wizard: feedees first', () => {
-	const feeds = collect({ feedeeB: '76', feedeeC: '67' });
-	assert.ok(feeds.some(f => f.feeder == '7b 7c'));
+test('shared feeds: feedee stage', () => {
+	const feeds = collect({ feeder: '7', lockFeeder: '7b 7c' });
+	const feedees = feeds.map(r => r.feedee);
+	assert.ok(feedees.includes('7a 6')); // the classic two count
+	assert.ok(feedees.includes('4 7a'));
+	for (const r of feeds)
+		assert.is(r.feeder, '7b 7c');
 });
 
-test('feed wizard: all results juggle', () => {
-	for (const f of collect({ feeder: '876' }, 40)) {
-		const parsed = parseLayerHands(f.hands, 3, 3);
+test('shared feeds: feedees given, feeder generated', () => {
+	const feeds = collect({ feedee: '76', feedersOnly: true });
+	assert.ok(feeds.some(r => r.feeder == '7b 7c'));
+	for (const r of feeds)
+		assert.is(r.feedee, '7a 6');
+});
+
+test('shared feeds: every result juggles', () => {
+	for (const r of collect({ feeder: '876' }, 40)) {
+		const parsed = parseLayerHands(r.hands, 3, 3);
 		assert.is(parsed.valid, true);
-		const feed = new LayeredSiteswap(f.layers, parsed.units);
-		assert.is(feed.isValid(), true, f.feeder + ' | ' + f.feedeeB + ' | ' + f.feedeeC);
+		const feed = new LayeredSiteswap(r.layers, parsed.units);
+		assert.is(feed.isValid(), true, r.feeder + ' | ' + r.feedee);
 		assert.is(ghostThrowConflicts(feed, parsed.layerLimbs), false);
 	}
 });
 
-test('feed wizard: degenerate inputs give nothing', () => {
+test('shared feeds: degenerate inputs give nothing', () => {
 	assert.is(collect({}).length, 0);
-	assert.is(collect({ feeder: '6' }).length, 0);           // no passes at all
-	assert.is(collect({ feeder: '7', feedeeB: '4', feedeeC: '4' }).length, 0); // nobody passes back
+	assert.is(collect({ feeder: '6' }).length, 0);  // no passes at all
+	assert.is(collect({ feeder: '7', feedee: '4' }).length, 0); // nobody passes back
 });
 
 test.run();
