@@ -25,43 +25,50 @@
 
 	const spinner = "⣷⣯⣟⡿⢿⣻⣽⣾";
 
-	let feederOptions = [];
-	let selectedFeeder = '';
+	// starting from the feedees flips the wizard: pick the feedees first,
+	// then hunt for feeders
+	let feedeeFirst = false;
+	let primaryOptions = [];
+	let selectedPrimary = '';
 	let feeds = [];
-	let searchingFeeders = false;
+	let searchingPrimaries = false;
 	let searchingFeeds = false;
 	let ticks = 0;
-	let feederInterval;
+	let primaryInterval;
 	let feedInterval;
 	let timer;
 	onMount(() => {
 		timer = setInterval(() => {
 			ticks += 1;
-			if ((searchingFeeders || searchingFeeds) && (ticks % 10 == 0)) {
-				feederOptions = feederOptions;
+			if ((searchingPrimaries || searchingFeeds) && (ticks % 10 == 0)) {
+				primaryOptions = primaryOptions;
 				feeds = feeds;
 			}
 		}, 100);
 	});
 	onDestroy(() => {
 		clearInterval(timer);
-		clearInterval(feederInterval);
+		clearInterval(primaryInterval);
 		clearInterval(feedInterval);
 	});
 
-	// feeders sort shortest first, then evenly shared passes
+	// feeders sort shortest first, then evenly shared passes, then the most
+	// natural throw heights
 	function feederOrder(feeder) {
 		const tokens = feeder.split(' ');
 		const toB = tokens.filter(token => token.includes('b')).length;
 		const toC = tokens.filter(token => token.includes('c')).length;
-		return [tokens.length, Math.abs(toB - toC)];
+		let score = 0;
+		for (const token of tokens) {
+			const h = parseInt(token);
+			score += Math.abs(h - (/[bc]/.test(token) ? 7 : 6));
+		}
+		return [tokens.length, Math.abs(toB - toC), score];
 	}
-	function sortFeeders(options) {
-		return [...options].sort((x, y) => {
-			const a = feederOrder(x);
-			const b = feederOrder(y);
-			return a[0] - b[0] || a[1] - b[1];
-		});
+	function compareFeeders(x, y) {
+		const a = feederOrder(x);
+		const b = feederOrder(y);
+		return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 	}
 
 	// most natural feedee patterns first
@@ -73,12 +80,21 @@
 		}
 		return score;
 	}
+	function comparePrimaries(x, y) {
+		return feedeeFirst ? feedeeScore(x) - feedeeScore(y) : compareFeeders(x, y);
+	}
+	function compareFeeds(a, b) {
+		return feedeeFirst
+			? compareFeeders(a.feeder, b.feeder)
+			: feedeeScore(a.feedee) - feedeeScore(b.feedee);
+	}
 
 	function runLimit() {
 		return Math.max(1, Math.min(2000, parseInt(maxResults) || 42));
 	}
 
-	// stage one: hunt for feeder patterns
+	// stage one: hunt for patterns of the given side (feeder, or the
+	// feedees when only they are filled in)
 	const onchanged = (params) => {
 
 		if (browser === true && window && location)
@@ -87,56 +103,67 @@
 		if (useLocalStorage)
 			localStorage.setItem("feedParams", JSON.stringify(params));
 
+		feedeeFirst = !String(params.feeder || '').replace(/[^0-9]/g, '')
+			&& !!String(params.feedee || '').replace(/[^0-9]/g, '');
+
 		ticks = 0;
-		searchingFeeders = true;
-		feederOptions = [];
-		selectedFeeder = '';
+		searchingPrimaries = true;
+		primaryOptions = [];
+		selectedPrimary = '';
 		feeds = [];
-		clearInterval(feederInterval);
+		clearInterval(primaryInterval);
 		clearInterval(feedInterval);
 
 		const limit = runLimit();
 		let pulls = 0;
-		const generator = generateSharedFeeds({ feeder: params.feeder, feedee: params.feedee, feedersOnly: true });
+		const generator = generateSharedFeeds({
+			feeder: params.feeder,
+			feedee: params.feedee,
+			...(feedeeFirst ? { feedeesOnly: true } : { feedersOnly: true }),
+		});
 
-		feederInterval = setInterval(() => {
+		primaryInterval = setInterval(() => {
 			while (true) {
-				if (feederOptions.length >= limit || pulls >= 200000) {
-					stopFeederSearch();
+				if (primaryOptions.length >= limit || pulls >= 200000) {
+					stopPrimarySearch();
 					return;
 				}
 				const next = generator.next();
 				pulls++;
 				if (next.done) {
-					stopFeederSearch();
+					stopPrimarySearch();
 					return;
 				} else if (next.value !== undefined) {
-					feederOptions = sortFeeders([...feederOptions, next.value.feeder]);
-					if (!selectedFeeder)
-						selectFeeder(feederOptions[0]);
+					const option = feedeeFirst ? next.value.feedee : next.value.feeder;
+					primaryOptions = [...primaryOptions, option].sort(comparePrimaries);
+					if (!selectedPrimary)
+						selectPrimary(primaryOptions[0]);
 				} else {
 					return;
 				}
 			}
 		}, 0);
 	};
-	function stopFeederSearch() {
-		clearInterval(feederInterval);
-		feederInterval = undefined;
-		searchingFeeders = false;
-		feederOptions = feederOptions;
+	function stopPrimarySearch() {
+		clearInterval(primaryInterval);
+		primaryInterval = undefined;
+		searchingPrimaries = false;
+		primaryOptions = primaryOptions;
 	}
 
-	// stage two: hunt for feedee patterns against the chosen feeder
-	function selectFeeder(option) {
-		selectedFeeder = option;
+	// stage two: hunt for the other side against the chosen pattern
+	function selectPrimary(option) {
+		selectedPrimary = option;
 		feeds = [];
 		searchingFeeds = true;
 		clearInterval(feedInterval);
 
 		const limit = runLimit();
 		let pulls = 0;
-		const generator = generateSharedFeeds({ feeder, feedee, lockFeeder: option });
+		const generator = generateSharedFeeds({
+			feeder, feedee,
+			...(feedeeFirst ? { lockFeedee: option } : { lockFeeder: option }),
+		});
 
 		feedInterval = setInterval(() => {
 			while (true) {
@@ -150,7 +177,7 @@
 					stopFeedSearch();
 					return;
 				} else if (next.value !== undefined) {
-					feeds = [...feeds, next.value].sort((a, b) => feedeeScore(a.feedee) - feedeeScore(b.feedee));
+					feeds = [...feeds, next.value].sort(compareFeeds);
 				} else {
 					return;
 				}
@@ -169,26 +196,25 @@
 			onchanged({ feeder, feedee, maxResults });
 	}
 
-	// explain an empty feeder hunt: unjuggleable input, or a two person
-	// pattern that was probably meant as the global sequence
-	function feederProblem(input) {
+	// explain an empty hunt: unjuggleable input, or (for the feeder) a two
+	// person pattern that was probably meant as the global sequence
+	function inputProblem(input, role) {
 		const digits = String(input || '').replace(/[^0-9]/g, '');
 		if (!digits)
 			return null;
-		const grid = 4 * digits.length / (digits.length % 2 ? 1 : 2);
 		const cycle = 2 * digits.length;
 		const passes = [...digits].filter(d => +d % 2 == 1).length;
 		if (passes < 1)
-			return { message: 'this feeder never passes (no odd throws)' };
+			return { message: `this ${role} never passes (no odd throws)` };
 		const landings = new Set();
 		for (let t = 0; t < cycle; t += 2) {
 			const h = +digits[(t / 2) % digits.length];
 			if (h > 0 && h % 2 == 0) {
 				const landing = (t + h) % cycle;
 				if (landings.has(landing)) {
-					const problem = { message: 'these selfs collide in the feeder\'s own hands — not juggleable as one juggler\'s sequence' };
+					const problem = { message: `these selfs collide in the ${role}'s own hands — not juggleable as one juggler's sequence` };
 					const global = new Siteswap(digits);
-					if (global.isValid() && Number.isInteger(global.nProps)) {
+					if (role == 'feeder' && global.isValid() && Number.isInteger(global.nProps)) {
 						const local = [];
 						const globalCycle = digits.length % 2 ? 2 * digits.length : digits.length;
 						for (let u = 0; u < globalCycle; u += 2)
@@ -202,7 +228,9 @@
 		}
 		return null;
 	}
-	$: problem = !searchingFeeders && !feederOptions.length ? feederProblem(feeder) : null;
+	$: problem = !searchingPrimaries && !primaryOptions.length
+		? inputProblem(feedeeFirst ? feedee : feeder, feedeeFirst ? 'feedee' : 'feeder')
+		: null;
 
 	function href(result) {
 		return './siteswap/' + result.layers.join('.')
@@ -276,17 +304,17 @@
 	generated.
 </p>
 
-<h5 class=step>1 · the feeder {#if searchingFeeders}{spinner.charAt(ticks % 8)}{:else}({feederOptions.length}){/if}</h5>
-{#if feederOptions.length}
+<h5 class=step>1 · the {feedeeFirst ? 'feedees' : 'feeder'} {#if searchingPrimaries}{spinner.charAt(ticks % 8)}{:else}({primaryOptions.length}){/if}</h5>
+{#if primaryOptions.length}
 	<div class=options>
-		{#each feederOptions as option}
+		{#each primaryOptions as option}
 			<button
-				class:active={option == selectedFeeder}
-				on:click={e => selectFeeder(option)}
-			><span class=role>A</span> {option}</button>
+				class:active={option == selectedPrimary}
+				on:click={e => selectPrimary(option)}
+			><span class=role>{feedeeFirst ? 'B C' : 'A'}</span> {option}</button>
 		{/each}
 	</div>
-{:else if !searchingFeeders}
+{:else if !searchingPrimaries}
 	{#if problem}
 		<p class=hint>
 			{problem.message}{#if problem.suggestion}{' '}
@@ -302,11 +330,11 @@
 	{/if}
 {/if}
 
-{#if selectedFeeder}
-	<h5 class=step>2 · the feedees — pick one to watch {#if searchingFeeds}{spinner.charAt(ticks % 8)}{:else}({feeds.length}){/if}</h5>
+{#if selectedPrimary}
+	<h5 class=step>2 · the {feedeeFirst ? 'feeder' : 'feedees'} — pick one to watch {#if searchingFeeds}{spinner.charAt(ticks % 8)}{:else}({feeds.length}){/if}</h5>
 	<div class=options>
 		{#each feeds as result}
-			<a href={href(result)} title="view this feed"><span class=role>B C</span> {result.feedee} ▶</a>
+			<a href={href(result)} title="view this feed"><span class=role>{feedeeFirst ? 'A' : 'B C'}</span> {feedeeFirst ? result.feeder : result.feedee} ▶</a>
 		{/each}
 	</div>
 {/if}

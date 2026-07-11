@@ -52,8 +52,11 @@ function lcm(a, b)
  *  feeder      the feeder's own throws (four-handed digits, odd = pass), or ''
  *  feedee      the feedees' shared throws, or ''
  *  lockFeeder  only yield feeds whose feeder reads exactly like this
+ *  lockFeedee  only yield feeds whose feedee reads exactly like this
  *  feedersOnly one result per distinct feeder is enough (stage one of
  *              the wizard)
+ *  feedeesOnly one result per distinct feedee is enough (stage one when
+ *              starting from the feedees)
  *
  * yields { feeder, feedee, layers, hands } and undefined regularly
  */
@@ -62,7 +65,9 @@ function* generateSharedFeeds(params)
 	const feederInput = String(params.feeder || '').replace(/[^0-9]/g, '');
 	const feedeeInput = String(params.feedee || '').replace(/[^0-9]/g, '');
 	const lockFeeder = params.lockFeeder || null;
+	const lockFeedee = params.lockFeedee || null;
 	const feedersOnly = !!params.feedersOnly;
+	const feedeesOnly = !!params.feedeesOnly;
 	if (!feederInput && !feedeeInput)
 		return;
 	if (feederInput.length > 12 || feedeeInput.length > 12)
@@ -95,6 +100,7 @@ function* generateSharedFeeds(params)
 	};
 
 	const seenFeeders = new Set();
+	const seenFeedees = new Set();
 	const seenFeeds = new Set();
 
 	// assemble a full grid from the feeder tokens and feedee b's tokens
@@ -116,7 +122,11 @@ function* generateSharedFeeds(params)
 		const feedee = reduceTokens(feedeeLocal).join(' ');
 		if (lockFeeder && feeder != lockFeeder)
 			return;
+		if (lockFeedee && feedee != lockFeedee)
+			return;
 		if (feedersOnly && seenFeeders.has(feeder))
+			return;
+		if (feedeesOnly && seenFeedees.has(feedee))
 			return;
 		const feedKey = feeder + '|' + feedee;
 		if (seenFeeds.has(feedKey))
@@ -135,6 +145,7 @@ function* generateSharedFeeds(params)
 		if (!realised)
 			return;
 		seenFeeders.add(feeder);
+		seenFeedees.add(feedee);
 		seenFeeds.add(feedKey);
 		yield { feeder, feedee, layers: realised.layers, hands: realised.hands };
 	}

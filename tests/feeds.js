@@ -60,6 +60,17 @@ test('shared feeds: feedees given, feeder generated', () => {
 		assert.is(r.feedee, '7a 6');
 });
 
+test('shared feeds: feedee-first wizard stages', () => {
+	// stage one: the given feedees read as exactly one pattern
+	assert.equal(collect({ feedee: '76', feedeesOnly: true }).map(r => r.feedee), ['7a 6']);
+
+	// stage two: feeders locked to that feedee pattern
+	const feeds = collect({ feedee: '76', lockFeedee: '7a 6' });
+	assert.ok(feeds.some(r => r.feeder == '7b 7c'));
+	for (const r of feeds)
+		assert.is(r.feedee, '7a 6');
+});
+
 test('shared feeds: every result juggles', () => {
 	for (const r of collect({ feeder: '876' }, 40)) {
 		const parsed = parseLayerHands(r.hands, 3, 3);
