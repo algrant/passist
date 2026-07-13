@@ -1,6 +1,8 @@
 <svelte:options namespace=svg />
 
 <script>
+	import { feedStructure } from '$lib/feeds.mjs';
+
 	export let jif;
 	export let startConfigurations;
 	export let layered = false; // simultaneous throws: one line per layer instead of one per juggler
@@ -61,6 +63,31 @@
 				 + " " + xy(time2, r + arrowLength, x(time2) - dirX, y(fromLine) + dirY, toLine);
 	};
 
+	// in a feed the feeder's layer sits between the feedee layers;
+	// returns layer order top to bottom (a plain function: loop variables
+	// inside reactive blocks confuse svelte's invalidation)
+	function layerLineOrder(jif, throws, nLines) {
+		const identity = [...Array(nLines).keys()];
+		const feed = feedStructure(jif);
+		if (!feed)
+			return identity;
+		const jugglerOfLayer = new Array(nLines).fill(undefined);
+		for (const t of throws) {
+			const k = t.layer || 0;
+			const j = jif.limbs[t.from].juggler;
+			if (jugglerOfLayer[k] === undefined)
+				jugglerOfLayer[k] = j;
+			else if (jugglerOfLayer[k] != j)
+				return identity; // layers shared between jugglers
+		}
+		const feederLayers = identity.filter(k => jugglerOfLayer[k] == feed.feeder);
+		const feedeeLayers = identity.filter(k => jugglerOfLayer[k] != feed.feeder);
+		if (!feederLayers.length || feedeeLayers.length < 2)
+			return identity;
+		const half = Math.ceil(feedeeLayers.length / 2);
+		return [...feedeeLayers.slice(0, half), ...feederLayers, ...feedeeLayers.slice(half)];
+	}
+
 	function x(time) { return xoff + time * dx;}
 	function y(line) { return yoff + line * dy;}
 	function xy(time, shorten, towardsX, towardsY, line) {
@@ -82,10 +109,13 @@ $: {
 
 		const throws = jif.throws ? jif.throws : [];
 
+		let lineOfLayer = [];
 		if (layered) {
 			// one line per layer, node colour shows the juggler, fill shade the hand
 			nLines = 1 + Math.max(0, ...throws.map(t => t.layer || 0));
-			lineLabels = Array.from({ length: nLines }, (_, i) => ({ name: layerChars[i] }));
+			const layerOrder = layerLineOrder(jif, throws, nLines);
+			layerOrder.forEach((k, line) => lineOfLayer[k] = line);
+			lineLabels = layerOrder.map(k => ({ name: layerChars[k] }));
 		} else {
 			nLines = nJugglers;
 			lineLabels = [];
@@ -107,8 +137,8 @@ $: {
 			const fromLimb = jif.limbs[th.from];
 			const isLeft = fromLimb.type && fromLimb.type.match(/left/);
 
-			const fromLine = layered ? (th.layer || 0) : jif.limbs[th.from].juggler;
-			const toLine = layered ? (th.targetLayer !== undefined ? th.targetLayer : th.layer || 0) : jif.limbs[th.to].juggler;
+			const fromLine = layered ? lineOfLayer[th.layer || 0] : jif.limbs[th.from].juggler;
+			const toLine = layered ? lineOfLayer[th.targetLayer !== undefined ? th.targetLayer : th.layer || 0] : jif.limbs[th.to].juggler;
 
 			const color = jugglerColors[fromLimb.juggler % jugglerColors.length];
 			nodes.push({

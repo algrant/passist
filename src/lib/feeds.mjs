@@ -424,6 +424,57 @@ function tokenString(height, target, ownLayer)
 	return height + (target == ownLayer ? '' : LAYER_CHARS[target]);
 }
 
+/*
+ * detect a feed in a jif: one juggler (the feeder) takes part in every
+ * pass, everybody passes - returns { feeder, feedees } (juggler indices)
+ * or null
+ */
+function feedStructure(jif)
+{
+	const nJugglers = jif && Array.isArray(jif.jugglers) ? jif.jugglers.length : 0;
+	if (nJugglers < 3 || !Array.isArray(jif.throws) || !Array.isArray(jif.limbs))
+		return null;
+	let candidates = null;
+	const passing = new Set();
+	for (const t of jif.throws) {
+		const from = jif.limbs[t.from];
+		const to = jif.limbs[t.to];
+		if (!from || !to || from.juggler == to.juggler)
+			continue;
+		passing.add(from.juggler);
+		passing.add(to.juggler);
+		const pair = new Set([from.juggler, to.juggler]);
+		candidates = candidates === null ? pair : new Set([...candidates].filter(j => pair.has(j)));
+	}
+	if (!candidates || passing.size != nJugglers || candidates.size != 1)
+		return null;
+	const feeder = [...candidates][0];
+	const feedees = [...Array(nJugglers).keys()].filter(j => j != feeder);
+	return { feeder, feedees };
+}
+
+/*
+ * arrange feed jugglers: feedees shoulder to shoulder in a line, all
+ * facing the feeder across from them; returns true if arranged
+ */
+function arrangeFeedJugglers(jif)
+{
+	const structure = feedStructure(jif);
+	if (!structure)
+		return false;
+	const { feeder, feedees } = structure;
+	const spacing = 1.8;
+	const distance = 1.6;
+	jif.jugglers[feeder].position = [0, 0, -distance];
+	jif.jugglers[feeder].lookAt = [0, 0, distance];
+	feedees.forEach((j, i) => {
+		const x = Math.round((i - (feedees.length - 1) / 2) * spacing * 1000) / 1000;
+		jif.jugglers[j].position = [x, 0, distance];
+		jif.jugglers[j].lookAt = [0, 0, -distance];
+	});
+	return true;
+}
+
 /**
  * split one juggler of an "everyone in time" pattern (one juggler per
  * layer, height unit 2) into two feedees:
@@ -518,4 +569,6 @@ function feedSplitSync(layered, splitLayer)
 export {
 	feedSplitSync,
 	generateSharedFeeds,
+	feedStructure,
+	arrangeFeedJugglers,
 };

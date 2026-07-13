@@ -5,7 +5,7 @@
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
 	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '$lib/layeredsiteswap.mjs';
-	import { feedSplitSync } from '$lib/feeds.mjs';
+	import { feedSplitSync, arrangeFeedJugglers } from '$lib/feeds.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
 	import { siteswapNames} from '$lib/patterns.mjs';
@@ -201,6 +201,7 @@ $:	{
 					props: buildProps(nProps, propType),
 					flipTwos: true
 				});
+				arrangeFeedJugglers(jif);
 				startProperties = siteswap.getStartProperties(nJugglers);
 
 				startConfigurations = siteswap.startConfigurations(limbs);
@@ -276,6 +277,7 @@ $:	{
 					props: buildProps(nProps, propType),
 					flipTwos: true
 				});
+				arrangeFeedJugglers(jif);
 
 				startConfigurations = siteswapValid && parsedHands.layerLimbs.every(rotation => rotation.length)
 					? layered.startConfigurations(limbs, parsedHands.layerLimbs)

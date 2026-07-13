@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import { feedSplitSync, generateSharedFeeds } from '../src/lib/feeds.mjs';
+import { feedSplitSync, generateSharedFeeds, feedStructure, arrangeFeedJugglers } from '../src/lib/feeds.mjs';
 import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '../src/lib/layeredsiteswap.mjs';
 
 test('sync feed splits reproduce the classics', () => {
@@ -79,6 +79,44 @@ test('shared feeds: every result juggles', () => {
 		assert.is(feed.isValid(), true, r.feeder + ' | ' + r.feedee);
 		assert.is(ghostThrowConflicts(feed, parsed.layerLimbs), false);
 	}
+});
+
+test('feed structure: hub juggler found, feedees arranged in a line', () => {
+	const limbs = [{ juggler: 0 }, { juggler: 1 }, { juggler: 2 }];
+	const feedJif = {
+		jugglers: [{}, {}, {}],
+		limbs,
+		throws: [
+			{ from: 0, to: 1 }, { from: 1, to: 0 },
+			{ from: 0, to: 2 }, { from: 2, to: 0 },
+			{ from: 1, to: 1 },
+		],
+	};
+	assert.equal(feedStructure(feedJif), { feeder: 0, feedees: [1, 2] });
+
+	assert.is(arrangeFeedJugglers(feedJif), true);
+	const [a, b, c] = feedJif.jugglers.map(j => j.position);
+	assert.ok(a[2] < 0);                     // the feeder across from the feedees
+	assert.is(b[2], c[2]);                   // the feedees share a line
+	assert.ok(b[2] > 0);
+	assert.is(b[0], -c[0]);                  // shoulder to shoulder around the middle
+	assert.equal(feedJif.jugglers[1].lookAt, feedJif.jugglers[0].position);
+
+	// a triangle of passes has no feeder
+	const triangle = {
+		jugglers: [{}, {}, {}],
+		limbs,
+		throws: [{ from: 0, to: 1 }, { from: 1, to: 2 }, { from: 2, to: 0 }],
+	};
+	assert.is(feedStructure(triangle), null);
+
+	// two jugglers passing, one idling: no feed either
+	const idler = {
+		jugglers: [{}, {}, {}],
+		limbs,
+		throws: [{ from: 0, to: 1 }, { from: 1, to: 0 }, { from: 2, to: 2 }],
+	};
+	assert.is(feedStructure(idler), null);
 });
 
 test('shared feeds: degenerate inputs give nothing', () => {
