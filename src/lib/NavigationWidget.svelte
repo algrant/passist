@@ -1,5 +1,6 @@
 <script>
 	import { jifdev } from '$lib/passist.mjs';
+	import WishWidget from '$lib/WishWidget.svelte';
 	import { page } from '$app/stores';
 
 	let segment = '';
@@ -44,5 +45,6 @@
 			</a>
 		</li>
 		{/each}
+		<WishWidget />
 	</ul>
 </nav>

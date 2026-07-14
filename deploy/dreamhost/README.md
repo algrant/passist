@@ -51,3 +51,23 @@ Account data goes to `~/passist-sync-data` (change via the
 - accounts are single json snapshots; deleting one is `rm` on the
   file. a yearly `find ~/passist-sync-data -mtime +365 -delete` cron
   keeps abandoned blobs from accumulating.
+
+## wishes
+
+The ✨ wish button posts anonymous feedback; each wish lands as one
+json line in `~/passist-sync-data/wishes.jsonl`:
+
+    {"at": "2026-07-14T18:00:00Z", "page": "/feed?feeder=777", "message": "I wish ..."}
+
+No ip, account or browser info is stored with a wish (rate limiting
+uses separate hashed counters that expire on their own). Reading and
+triaging is plain unix:
+
+    jq -r '[.at, .page, .message] | @tsv' wishes.jsonl   # read
+    tail -n +6 wishes.jsonl > tmp && mv tmp wishes.jsonl # drop handled
+
+Suggested habit: move handled lines into a `wishes-done.jsonl` so the
+inbox stays short. Guards: 1000 chars per wish, 20 wishes per ip per
+day, and the box stops accepting at 5 mb so it can never fill the
+disk. If wishes ever need structure (status, replies), that's the
+point to move them into the app - not before.

@@ -5,8 +5,12 @@ One POST endpoint, json in and out:
   {"action": "create", "code": "...", "data": {...}}  -> {"ok": true}
   {"action": "fetch",  "code": "..."}                 -> {"data": {...}, "updatedAt": "..."}
   {"action": "save",   "code": "...", "data": {...}}  -> {"ok": true}
+  {"action": "wish",   "message": "...", "page": "/"} -> {"ok": true}
 
 data is an opaque json snapshot (currently { patterns, lists }).
+Wishes are anonymous feedback, appended to wishes.jsonl - no ip or
+identity is stored with them (rate limiting uses separate, hashed,
+auto-expiring counters).
 
 Codes are client-generated three word combinations; accounts are json
 files named by the sha256 of the code, so the codes themselves never
@@ -27,7 +31,10 @@ RATE_LIMITS = {                          # action: (max requests, per seconds, p
     'create': (20, 24 * 3600),
     'fetch': (120, 600),
     'save': (240, 600),
+    'wish': (20, 24 * 3600),
 }
+MAX_WISH_CHARS = 1000
+MAX_WISHES_BYTES = 5_000_000             # stop accepting before the disk does
 
 
 def respond(status, obj):
@@ -77,13 +84,34 @@ def main():
         respond(400, {'error': 'bad json'})
 
     action = body.get('action')
-    code = str(body.get('code') or '')
     if action not in RATE_LIMITS:
         respond(400, {'error': 'unknown action'})
+    ip = os.environ.get('REMOTE_ADDR', 'unknown')
+
+    if action == 'wish':
+        rate_limit(ip, action)
+        message = str(body.get('message') or '').strip()
+        page = str(body.get('page') or '')
+        if not message or len(message) > MAX_WISH_CHARS:
+            respond(400, {'error': 'a wish is 1 to %d characters' % MAX_WISH_CHARS})
+        if not page.startswith('/') or len(page) > 300:
+            page = ''
+        wishes = os.path.join(DATA_DIR, 'wishes.jsonl')
+        if os.path.exists(wishes) and os.path.getsize(wishes) > MAX_WISHES_BYTES:
+            respond(507, {'error': 'the wish box is full'})
+        with open(wishes, 'a') as f:
+            f.write(json.dumps({
+                'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                'page': page,
+                'message': message,
+            }) + '\n')
+        respond(200, {'ok': True})
+
+    code = str(body.get('code') or '')
     if not CODE_RE.match(code) or len(code) > 60:
         respond(400, {'error': 'bad code'})
 
-    rate_limit(os.environ.get('REMOTE_ADDR', 'unknown'), action)
+    rate_limit(ip, action)
 
     path = os.path.join(DATA_DIR, hashlib.sha256(code.encode()).hexdigest() + '.json')
 
