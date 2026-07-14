@@ -7,6 +7,8 @@
 		goto(siteswapUrl({
 			siteswapInput: (localStorage.getItem('siteswap') || defaults.siteswap),
 			nJugglers: (localStorage.getItem('nJugglers') || 2),
+			// keep the hands (especially ghost hands - losing them changes the pattern)
+			handsInput: (localStorage.getItem('hands') || '').split('.'),
 		}), { replaceState: true });
 	}
 </script>

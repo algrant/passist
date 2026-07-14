@@ -11,6 +11,7 @@
 	import { siteswapNames} from '$lib/patterns.mjs';
 	import { defaults, useLocalStorage, siteswapUrl, siteswapAlternativesUrl, jugglerName, defaultLimbs, limbs2hands, hands2limbs, jifdev, U } from '$lib/passist.mjs';
 	import { savedPatterns, savePattern, updatePattern, removePattern } from '$lib/savedpatterns.mjs';
+	import { get as getStore } from 'svelte/store';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 
@@ -82,6 +83,18 @@
 	let editingSavedId = browser === true && 'sessionStorage' in window
 		? sessionStorage.getItem('editingSavedPattern') : null;
 	let namingSavedId = null;
+
+	// "update <name>" is only offered while editing that pattern on this
+	// page; arriving at some other pattern (generator, patterns list,
+	// address bar) remounts the page and forgets the editing state
+	if (editingSavedId) {
+		const arrivedAt = getStore(savedPatterns).find(entry => entry.id == editingSavedId);
+		const arrivalUrl = siteswapUrl({ siteswapInput: siteswapInputs, nJugglers, handsInput: handsInputs });
+		if (!arrivedAt || arrivedAt.url != arrivalUrl) {
+			editingSavedId = null;
+			sessionStorage.removeItem('editingSavedPattern');
+		}
+	}
 
 	$: canonicalUrl = siteswapUrl({ siteswapInput: siteswapInputs, nJugglers, handsInput: handsInputs });
 	$: savedEntry = $savedPatterns.find(entry => entry.url == canonicalUrl) || null;

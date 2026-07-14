@@ -10,6 +10,9 @@
 
 	$:  useLocalStorage && siteswapInputs.some(s => s) && localStorage.setItem("siteswap", siteswapInputs.join('.'));
 	$:  useLocalStorage && nJugglers && localStorage.setItem("nJugglers", nJugglers);
+	// hands belong to the stored siteswap - also stored when empty, stale
+	// hands on another pattern would be worse than none
+	$:  useLocalStorage && siteswapInputs.some(s => s) && localStorage.setItem("hands", handsInputs.join('.'));
 
 	$: {
 		if (browser === true && window && location) {
