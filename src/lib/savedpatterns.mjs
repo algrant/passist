@@ -91,12 +91,13 @@ if (useLocalStorage) {
 				schedulePush();
 		});
 	}
-	// follow changes made in other tabs
+	// follow changes made in other tabs - merged, not overwritten, so a
+	// stale tab running old code can never wipe this one's state
 	window.addEventListener('storage', e => {
 		if (e.key == STORAGE_KEY) {
 			const data = load();
-			savedPatterns.set(data.patterns);
-			savedLists.set(data.lists);
+			savedPatterns.set(mergeById(data.patterns, get(savedPatterns)));
+			savedLists.set(mergeById(data.lists, get(savedLists)));
 		}
 	});
 	if (get(syncCode))

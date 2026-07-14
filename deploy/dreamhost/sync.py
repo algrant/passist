@@ -131,6 +131,15 @@ def main():
     if action == 'save' and not os.path.exists(path):
         respond(404, {'error': 'unknown code'})
 
+    # keep the previous snapshot: one bad save is always undoable
+    # (restore with: mv <hash>.json.prev <hash>.json)
+    if action == 'save':
+        try:
+            with open(path) as f:
+                write_atomic(path + '.prev', f.read())
+        except OSError:
+            pass
+
     write_atomic(path, json.dumps({
         'data': data,
         'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),

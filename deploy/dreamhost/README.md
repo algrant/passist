@@ -51,6 +51,11 @@ Account data goes to `~/passist-sync-data` (change via the
 - accounts are single json snapshots; deleting one is `rm` on the
   file. a yearly `find ~/passist-sync-data -mtime +365 -delete` cron
   keeps abandoned blobs from accumulating.
+- every save rotates the old snapshot to `<hash>.json.prev`, so one
+  bad push (say, someone deleting all their lists and syncing) is
+  always undoable: find the file with
+  `printf 'their-sync-code' | shasum -a 256`, then
+  `mv <hash>.json.prev <hash>.json`.
 
 ## wishes
 
