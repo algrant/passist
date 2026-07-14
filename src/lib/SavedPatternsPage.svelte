@@ -4,6 +4,7 @@
 		createList, renameList, removeList,
 		updatePattern, removePattern, movePattern,
 		listShareCode, createSyncAccount, signIn, signOut,
+		exportJson, importJson,
 	} from '$lib/savedpatterns.mjs';
 	import { browser } from '$app/environment';
 
@@ -13,6 +14,28 @@
 	let shareCopied = false;
 	let signInInput = '';
 	let signingIn = false;
+	let fileInput;
+	let importMessage = '';
+
+	function exportFile() {
+		const blob = new Blob([exportJson()], { type: 'application/json' });
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = 'passist-patterns-' + new Date().toISOString().slice(0, 10) + '.json';
+		a.click();
+		URL.revokeObjectURL(a.href);
+	}
+
+	async function onImportFile(e) {
+		const file = e.target.files[0];
+		if (!file)
+			return;
+		const result = importJson(await file.text());
+		importMessage = result.error
+			? result.error
+			: `imported ${result.patterns} pattern${result.patterns == 1 ? '' : 's'} in ${result.lists} list${result.lists == 1 ? '' : 's'}`;
+		e.target.value = '';
+	}
 
 	// remember which saved pattern is being opened, so the siteswap page
 	// can offer to update it after edits
@@ -76,6 +99,8 @@
 	button.delete { color:#c0392b }
 	button.delete:hover { background:#fff5f5 }
 	p.hint { color:#868e96 }
+	p.backup { margin-top:1.5em; border-top:1px solid #e9ecef; padding-top:0.8em }
+	.importmessage { color:#868e96; font-size:0.9em; margin-left:0.5em }
 	p.empty-list { color:#868e96; margin:0.3em 0 }
 	.share-row { margin:0.3em 0 }
 	.share-row input { width:100%; max-width:44em; font-size:0.85em }
@@ -190,3 +215,12 @@
 	</p>
 	<p><button class=small on:click={e => createList()}>+ new list</button></p>
 {/if}
+
+<p class=backup>
+	{#if $savedLists.length}
+		<button class=small title="download all lists as a json file" on:click={exportFile}>export JSON</button>
+	{/if}
+	<button class=small title="merge a json backup into your lists" on:click={e => fileInput.click()}>import JSON</button>
+	<input type=file accept=".json,application/json" bind:this={fileInput} on:change={onImportFile} hidden>
+	{#if importMessage}<span class=importmessage>{importMessage}</span>{/if}
+</p>

@@ -205,6 +205,68 @@ function importList(shared)
 	return list;
 }
 
+/* ---------------------------------------------------- json backups */
+
+function exportJson()
+{
+	return JSON.stringify({ version: 2, lists: get(savedLists) }, null, '\t');
+}
+
+function sanitizePatterns(raw)
+{
+	return raw
+		.filter(p => p && typeof p.url == 'string' && p.url.startsWith('/')) // app-relative links only
+		.map(p => ({
+			id: typeof p.id == 'string' ? p.id : newId('p'),
+			name: String(p.name || ''),
+			url: p.url,
+			display: String(p.display || ''),
+			createdAt: p.createdAt || now(),
+			updatedAt: p.updatedAt || now(),
+		}));
+}
+
+function sanitizeLists(raw)
+{
+	const lists = [];
+	for (const item of raw) {
+		if (!item || typeof item != 'object' || !Array.isArray(item.patterns))
+			continue;
+		lists.push({
+			id: typeof item.id == 'string' ? item.id : newId('l'),
+			name: String(item.name || 'Imported list'),
+			patterns: sanitizePatterns(item.patterns),
+			createdAt: item.createdAt || now(),
+			updatedAt: item.updatedAt || now(),
+		});
+	}
+	return lists;
+}
+
+// accepts our export format, a bare array of lists, or a version 1
+// flat array of patterns; merges by id so importing a backup twice
+// changes nothing
+function importJson(text)
+{
+	let parsed;
+	try {
+		parsed = JSON.parse(text);
+	} catch (e) {
+		return { error: 'not valid json' };
+	}
+	let raw = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.lists) ? parsed.lists : []);
+	if (raw.length && !raw.some(item => item && Array.isArray(item.patterns)))
+		raw = [{ name: 'Imported patterns', patterns: raw }];
+	const lists = sanitizeLists(raw);
+	if (!lists.length || !lists.some(list => list.patterns.length))
+		return { error: 'no patterns found in this file' };
+	savedLists.update(local => mergeLists(lists, local));
+	return {
+		lists: lists.length,
+		patterns: lists.reduce((n, list) => n + list.patterns.length, 0),
+	};
+}
+
 /* -------------------------------------------------------------- sync */
 
 async function api(body)
@@ -341,6 +403,8 @@ export {
 	listShareCode,
 	decodeSharedList,
 	importList,
+	exportJson,
+	importJson,
 	createSyncAccount,
 	signIn,
 	signOut,
