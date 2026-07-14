@@ -14,6 +14,7 @@
 		{ path:'/feed', title:'Feed' },
 		{ path:'/siteswap',  title:'Siteswap' },
 		{ path:'/patterns',  title:'Patterns' },
+		{ path:'/saved',     title:'Saved' },
 		jifdev ? { path:'/jif',       title:'Jif' } : null,
 		{ path:'/about',     title:'About' },
 	].filter(Boolean);

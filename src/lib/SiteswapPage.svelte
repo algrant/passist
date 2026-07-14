@@ -10,6 +10,7 @@
 	import InputField from '$lib/InputField.svelte';
 	import { siteswapNames} from '$lib/patterns.mjs';
 	import { defaults, useLocalStorage, siteswapUrl, siteswapAlternativesUrl, jugglerName, defaultLimbs, limbs2hands, hands2limbs, jifdev, U } from '$lib/passist.mjs';
+	import { savedPatterns, savePattern, updatePattern, removePattern } from '$lib/savedpatterns.mjs';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 
@@ -74,6 +75,43 @@
 	$: useLocalStorage && localStorage.setItem("propType", propType);
 	$: useLocalStorage && localStorage.setItem("animationSpeed", animationSpeed);
 	$: useLocalStorage && localStorage.setItem("sideBySide", sideBySide ? "true" : "false");
+
+	// saved patterns: entries are matched by their canonic pattern url;
+	// opening one from the saved tab remembers its id so edits can be
+	// saved back into the same entry
+	let editingSavedId = browser === true && 'sessionStorage' in window
+		? sessionStorage.getItem('editingSavedPattern') : null;
+	let namingSavedId = null;
+
+	$: canonicalUrl = siteswapUrl({ siteswapInput: siteswapInputs, nJugglers, handsInput: handsInputs });
+	$: savedEntry = $savedPatterns.find(entry => entry.url == canonicalUrl) || null;
+	$: editingEntry = !savedEntry && editingSavedId
+		? $savedPatterns.find(entry => entry.id == editingSavedId) || null : null;
+
+	function patternDisplay() {
+		return displayString + ' · ' + nJugglers + ' juggler' + (nJugglers == 1 ? '' : 's');
+	}
+	function rememberEditing(id) {
+		editingSavedId = id;
+		if (browser === true && 'sessionStorage' in window)
+			sessionStorage.setItem('editingSavedPattern', id);
+	}
+	function saveCurrent() {
+		const entry = savePattern({
+			name: siteswapName || displayString,
+			url: canonicalUrl,
+			display: patternDisplay(),
+		});
+		namingSavedId = entry.id;
+		rememberEditing(entry.id);
+	}
+	function updateSaved() {
+		updatePattern(editingEntry.id, { url: canonicalUrl, display: patternDisplay() });
+	}
+	function unsaveCurrent() {
+		removePattern(savedEntry.id);
+		namingSavedId = null;
+	}
 
 	function shiftLeft() {
 		siteswapShift = (siteswapShift + 1) % period;
@@ -352,6 +390,11 @@ $:	{
 	.animation-controls { display:flex; flex-flow:row wrap }
 	.feedsplits { margin:0 0 0.8em 0 }
 	.feedsplits button { font-size:0.85em; margin-right:0.5em }
+	.save-button { font-size:1rem; vertical-align:middle; margin-left:0.3em }
+	.save-button.saved { color:#f08c00 }
+	.save-name { font-size:1rem; vertical-align:middle }
+	.save-link { font-size:1rem; vertical-align:middle; color:#868e96; text-decoration:none }
+	.save-link:hover { text-decoration:underline }
 </style>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
@@ -386,6 +429,31 @@ $:	{
 		<a class=arrow href='javascript:;' on:click={shiftRight}>►</a>
 
 		{siteswapName ? siteswapName : ''}
+
+		{#if siteswapValid}
+			{#if savedEntry}
+				<button class="pure-button save-button saved" title="remove from saved patterns" on:click={unsaveCurrent}>★</button>
+				{#if namingSavedId == savedEntry.id}
+					<!-- svelte-ignore a11y-autofocus -->
+					<input
+						class=save-name
+						title="name this pattern"
+						autofocus
+						value={savedEntry.name}
+						on:input={e => updatePattern(savedEntry.id, { name: e.target.value })}
+						on:keydown={e => { if (e.key == 'Enter' || e.key == 'Escape') e.target.blur(); }}
+						on:blur={e => namingSavedId = null}
+					>
+				{:else}
+					<a class=save-link href="/saved">{savedEntry.name}</a>
+				{/if}
+			{:else}
+				<button class="pure-button save-button" title="save this pattern" on:click={saveCurrent}>☆ save</button>
+				{#if editingEntry}
+					<button class="pure-button save-button" title="save your edits into this saved pattern" on:click={updateSaved}>★ update “{editingEntry.name}”</button>
+				{/if}
+			{/if}
+		{/if}
 	</h2>
 
 	{#if siteswapValid}
