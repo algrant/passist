@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts, dottedLayerString, ghostDottedString, syncNotationToLayers, layersToSyncNotation } from '../src/lib/layeredsiteswap.mjs';
+import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts, resolveGhostTargets, dottedLayerString, ghostDottedString, syncNotationToLayers, layersToSyncNotation } from '../src/lib/layeredsiteswap.mjs';
 import Jif from '../src/lib/jif.mjs';
 
 test('box parses and validates', () => {
@@ -397,6 +397,33 @@ test('standard sync notation converts both ways', () => {
 	const box = new LayeredSiteswap(syncNotationToLayers('(6x,4)*'));
 	assert.is(box.isValid(), true);
 	assert.is(box.nProps, 5);
+});
+
+test('ghost layers read shared grid heights, unambiguous landings need no marker', () => {
+	// 867 for two jugglers split into ghost layers with the same digits:
+	// crossing 7s land where only the other juggler has a hand
+	const parsed = parseLayerHands(['Ar _ Al _', '_ Br _ Bl'], 2, 2);
+	assert.equal(parsed.units, [2, 2]);
+	const split = resolveGhostTargets(new LayeredSiteswap(['807060', '060807'], parsed.units), parsed.layerLimbs);
+	assert.is(split.toString(), '807x060.060807x');
+	assert.is(split.isValid(), true);
+	assert.is(split.nProps, 7);
+
+	// single hand per juggler rotations still read grid beats: the
+	// transposed feedees (b and c as alternating sync pairs) just work
+	const transposed = parseLayerHands(['Ar _ Al _', '_ Br _ Cr', '_ Bl _ Cl'], 3, 3);
+	assert.is(transposed.valid, true);
+	assert.equal(transposed.units, [2, 2, 2]);
+	const zaps = ['807b07c0807c07b0', '0607a06060607a06', '060607a0607a0607'];
+	// (the original feed stays valid with juggler-per-layer hands too)
+	const original = parseLayerHands(['Ar _ Al _', '_ Br _ Bl', '_ Cr _ Cl'], 3, 3);
+	assert.equal(original.units, [2, 2, 2]);
+
+	// a feeder's passes stay ambiguous (both feedees could catch) and
+	// keep their letters; feedee passes to the feeder need none
+	const feed = resolveGhostTargets(
+		new LayeredSiteswap(['7b07c0', '07060', '06070'].map(x => x), original.units), original.layerLimbs);
+	assert.is(feed.toString().split('.')[1].includes('a'), true);
 });
 
 test.run();

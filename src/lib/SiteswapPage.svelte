@@ -4,7 +4,7 @@
 	import CausalDiagramWidget from '$lib/CausalDiagramWidget.svelte';
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
-	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts, ghostDottedString, syncNotationToLayers, layersToSyncNotation } from '$lib/layeredsiteswap.mjs';
+	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts, resolveGhostTargets, ghostDottedString, syncNotationToLayers, layersToSyncNotation } from '$lib/layeredsiteswap.mjs';
 	import { feedSplitSync, arrangeFeedJugglers } from '$lib/feeds.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
@@ -339,6 +339,7 @@ $:	{
 
 				// heights are read per juggler (hands per juggler in the rotation)
 				layered = new LayeredSiteswap(strippedLayers, parsedHands.units).shift(siteswapShift);
+				layered = resolveGhostTargets(layered, parsedHands.layerLimbs);
 
 				if (ghostThrowConflicts(layered, parsedHands.layerLimbs))
 					handsValid = false;

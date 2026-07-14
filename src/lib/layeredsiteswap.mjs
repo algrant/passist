@@ -160,11 +160,15 @@ function parseLayerHands(handsInputs, nLayers, nJugglers)
 	}));
 
 	// heights are read per juggler: every juggler must contribute the same
-	// number of distinct hands to the rotation
+	// number of distinct hands to the rotation. ghost slots mean the layer
+	// interleaves with others on a shared grid, where heights always count
+	// grid beats (the four handed reading) - no matter whose hands throw
 	const units = layerDescs.map(descs => {
 		const real = descs.filter(desc => desc);
 		if (!real.length)
 			return 1;
+		if (real.length < descs.length)
+			return 2; // ghosts: shared grid
 		const distinctHands = new Set(real.map(desc => desc.juggler + '|' + desc.type)).size;
 		const unit = distinctHands / new Set(real.map(desc => desc.juggler)).size;
 		if (!Number.isInteger(unit))
@@ -211,6 +215,48 @@ function ghostThrowConflicts(layered, layerLimbs)
 		}
 	}
 	return false;
+}
+
+/**
+ * fill in the cross layer targets that the ghost structure makes
+ * unambiguous: a plain height landing on a ghost slot of its own layer
+ * goes to the single layer with a real hand on that beat - no need to
+ * call the landing shot when only one hand can catch. targets stay
+ * required where several layers could catch (a feeder's passes).
+ */
+function resolveGhostTargets(layered, layerLimbs)
+{
+	if (!layerLimbs || !layerLimbs.some(rotation => rotation && rotation.includes(null)))
+		return layered;
+	const period = layered.period;
+	const realAt = (k, beat) => {
+		const rotation = layerLimbs[k];
+		return !rotation || !rotation.length || rotation[beat % rotation.length] !== null;
+	};
+	let changed = false;
+	const layerStrings = layered.layerStrings.map((_, k) => {
+		const tokens = layered.layers[k];
+		return tokens.map((token, i) => {
+			let target = token.target;
+			const duration = token.height * layered.units[k];
+			if (token.height > 0 && target === null && duration % 2 == 0) {
+				const landing = (i + duration / 2) % period;
+				if (!realAt(k, landing)) {
+					const candidates = [];
+					for (let m = 0; m < layered.nLayers; m++) {
+						if (m != k && realAt(m, landing))
+							candidates.push(m);
+					}
+					if (candidates.length == 1) {
+						target = candidates[0];
+						changed = true;
+					}
+				}
+			}
+			return LayeredSiteswap.tokenToString({ ...token, target }, k, layered.nLayers);
+		}).join('');
+	});
+	return changed ? new LayeredSiteswap(layerStrings, layered.units) : layered;
 }
 
 /**
@@ -703,13 +749,16 @@ toJif(options)
 			: this.units.reduce(gcd2),
 	};
 
-	const handsPerJuggler = rotation => {
+	const expectedUnit = rotation => {
+		// ghost slots put the layer on the shared grid: heights count grid beats
+		if (rotation.includes(null))
+			return 2;
 		const real = rotation.filter(limbId => limbId !== null);
 		// distinct hands: irregular schedules revisit hands within a rotation
 		return new Set(real).size / new Set(real.map(limbId => limbs[limbId].juggler)).size;
 	};
 	if (!this.isValid() || !layerLimbs || layerLimbs.length != this.nLayers
-		|| layerLimbs.some((rotation, k) => !rotation || !rotation.length || handsPerJuggler(rotation) != this.units[k])
+		|| layerLimbs.some((rotation, k) => !rotation || !rotation.length || expectedUnit(rotation) != this.units[k])
 		|| ghostThrowConflicts(this, layerLimbs))
 		return jif;
 
@@ -1076,6 +1125,7 @@ export {
 	layerHandsString,
 	parseLayerHands,
 	ghostThrowConflicts,
+	resolveGhostTargets,
 	dottedLayerString,
 	ghostDottedString,
 	syncNotationToLayers,

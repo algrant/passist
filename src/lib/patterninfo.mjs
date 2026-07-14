@@ -1,7 +1,7 @@
 'use strict';
 
 import Siteswap from './siteswap.mjs';
-import LayeredSiteswap, { parseLayerHands, layersToSyncNotation } from './layeredsiteswap.mjs';
+import LayeredSiteswap, { parseLayerHands, resolveGhostTargets, layersToSyncNotation } from './layeredsiteswap.mjs';
 import { feedStructure } from './feeds.mjs';
 
 /*
@@ -83,7 +83,8 @@ function patternInfo(url)
 		let props, jif, short;
 		if (layers.length > 1) {
 			const parsedHands = parseLayerHands(handsInputs, layers.length, nJugglers);
-			const layered = new LayeredSiteswap(layers, parsedHands.units);
+			const layered = resolveGhostTargets(
+				new LayeredSiteswap(layers, parsedHands.units), parsedHands.layerLimbs);
 			if (!layered.isValid())
 				return null;
 			props = layered.nProps;
