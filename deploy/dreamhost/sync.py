@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""passist sync backend as a plain cgi script (e.g. on dreamhost).
+
+One POST endpoint, json in and out:
+  {"action": "create", "code": "...", "lists": [...]}  -> {"ok": true}
+  {"action": "fetch",  "code": "..."}                  -> {"lists": [...], "updatedAt": "..."}
+  {"action": "save",   "code": "...", "lists": [...]}  -> {"ok": true}
+
+Codes are client-generated three word combinations; accounts are json
+files named by the sha256 of the code, so the codes themselves never
+touch the disk. Keep DATA_DIR outside the web root.
+"""
+
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+
+DATA_DIR = os.path.expanduser(os.environ.get('PASSIST_SYNC_DIR', '~/passist-sync-data'))
+MAX_BYTES = 200_000                      # a saved list is a few kb; this is plenty
+CODE_RE = re.compile(r'^[a-z]+-[a-z]+-[a-z]+$')
+RATE_LIMITS = {                          # action: (max requests, per seconds, per ip)
+    'create': (20, 24 * 3600),
+    'fetch': (120, 600),
+    'save': (240, 600),
+}
+
+
+def respond(status, obj):
+    sys.stdout.write('Status: %d\r\n' % status)
+    sys.stdout.write('Content-Type: application/json\r\n\r\n')
+    sys.stdout.write(json.dumps(obj))
+    sys.exit(0)
+
+
+def rate_limit(ip, action):
+    limit, window = RATE_LIMITS[action]
+    path = os.path.join(DATA_DIR, 'ratelimit-%s.json' %
+                        hashlib.sha256(('%s:%s' % (ip, action)).encode()).hexdigest()[:16])
+    cutoff = time.time() - window
+    try:
+        with open(path) as f:
+            stamps = [t for t in json.load(f) if t > cutoff]
+    except (OSError, ValueError):
+        stamps = []
+    if len(stamps) >= limit:
+        respond(429, {'error': 'too many requests, try again later'})
+    stamps.append(time.time())
+    write_atomic(path, json.dumps(stamps))
+
+
+def write_atomic(path, content):
+    tmp = path + '.tmp.%d' % os.getpid()
+    with open(tmp, 'w') as f:
+        f.write(content)
+    os.replace(tmp, path)
+
+
+def main():
+    os.makedirs(DATA_DIR, exist_ok=True)
+
+    if os.environ.get('REQUEST_METHOD') != 'POST':
+        respond(405, {'error': 'post only'})
+    try:
+        length = int(os.environ.get('CONTENT_LENGTH') or 0)
+    except ValueError:
+        length = 0
+    if length <= 0 or length > MAX_BYTES:
+        respond(413, {'error': 'request too large'})
+    try:
+        body = json.loads(sys.stdin.read(length))
+    except ValueError:
+        respond(400, {'error': 'bad json'})
+
+    action = body.get('action')
+    code = str(body.get('code') or '')
+    if action not in RATE_LIMITS:
+        respond(400, {'error': 'unknown action'})
+    if not CODE_RE.match(code) or len(code) > 60:
+        respond(400, {'error': 'bad code'})
+
+    rate_limit(os.environ.get('REMOTE_ADDR', 'unknown'), action)
+
+    path = os.path.join(DATA_DIR, hashlib.sha256(code.encode()).hexdigest() + '.json')
+
+    if action == 'fetch':
+        try:
+            with open(path) as f:
+                respond(200, json.load(f))
+        except OSError:
+            respond(404, {'error': 'unknown code'})
+
+    # create and save store the snapshot
+    lists = body.get('lists')
+    if not isinstance(lists, list):
+        respond(400, {'error': 'lists must be an array'})
+    if action == 'create' and os.path.exists(path):
+        respond(409, {'error': 'code taken'})
+    if action == 'save' and not os.path.exists(path):
+        respond(404, {'error': 'unknown code'})
+
+    write_atomic(path, json.dumps({
+        'lists': lists,
+        'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+    }))
+    respond(200, {'ok': True})
+
+
+if __name__ == '__main__':
+    main()

@@ -8,3 +8,4 @@ static/api/animation-widget-standalone.*
 static/api/causal-diagram-widget-standalone.*
 .svelte-kit/
 build/
+/passist-sync-data/

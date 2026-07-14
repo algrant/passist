@@ -10,7 +10,7 @@
 	import InputField from '$lib/InputField.svelte';
 	import { siteswapNames} from '$lib/patterns.mjs';
 	import { defaults, useLocalStorage, siteswapUrl, siteswapAlternativesUrl, jugglerName, defaultLimbs, limbs2hands, hands2limbs, jifdev, U } from '$lib/passist.mjs';
-	import { savedPatterns, savePattern, updatePattern, removePattern } from '$lib/savedpatterns.mjs';
+	import { savedLists, savePattern, updatePattern, removePattern, findPattern } from '$lib/savedpatterns.mjs';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 
@@ -84,9 +84,11 @@
 	let namingSavedId = null;
 
 	$: canonicalUrl = siteswapUrl({ siteswapInput: siteswapInputs, nJugglers, handsInput: handsInputs });
-	$: savedEntry = $savedPatterns.find(entry => entry.url == canonicalUrl) || null;
-	$: editingEntry = !savedEntry && editingSavedId
-		? $savedPatterns.find(entry => entry.id == editingSavedId) || null : null;
+	$: savedHit = findPattern($savedLists, entry => entry.url == canonicalUrl);
+	$: savedEntry = savedHit ? savedHit.entry : null;
+	$: editingHit = !savedEntry && editingSavedId
+		? findPattern($savedLists, entry => entry.id == editingSavedId) : null;
+	$: editingEntry = editingHit ? editingHit.entry : null;
 
 	function patternDisplay() {
 		return displayString + ' · ' + nJugglers + ' juggler' + (nJugglers == 1 ? '' : 's');

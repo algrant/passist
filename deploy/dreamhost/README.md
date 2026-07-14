@@ -1,0 +1,53 @@
+# Deploying passist to Dreamhost (static site + python cgi sync)
+
+The frontend is a static build; the only server piece is `sync.py`, a
+dependency-free python cgi script backing the optional saved-patterns
+sync (`POST /api/sync`). List *sharing* needs no server at all — shared
+lists travel inside the `/list#...` url fragment.
+
+## 1. build the static frontend
+
+    PASSIST_STATIC=1 npm run build
+
+and upload the contents of `build/` into the domain's web root
+(e.g. `~/pass.algrant.ca/`).
+
+## 2. install the cgi script
+
+    mkdir -p ~/pass.algrant.ca/cgi-bin
+    cp deploy/dreamhost/sync.py ~/pass.algrant.ca/cgi-bin/
+    chmod 755 ~/pass.algrant.ca/cgi-bin/sync.py
+
+Account data goes to `~/passist-sync-data` (change via the
+`PASSIST_SYNC_DIR` env var or by editing `DATA_DIR`); it must be
+*outside* the web root.
+
+## 3. .htaccess in the web root
+
+    Options +ExecCGI
+    AddHandler cgi-script .py
+    RewriteEngine On
+
+    # the sync api
+    RewriteRule ^api/sync$ /cgi-bin/sync.py [L]
+
+    # spa fallback: unknown paths are client-side routes
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /index.html [L]
+
+## notes
+
+- abuse surface is intentionally tiny: no email, no accounts with
+  identity, nothing public or browsable. the script enforces per-ip
+  rate limits (20 creates/day, 120 fetches and 240 saves per 10
+  minutes) and a 200kb size cap, and stores only sha256 hashes of the
+  sync codes as filenames.
+- local development: `npm run dev` proxies `/api/sync` to a local cgi
+  runner, see `deploy/dreamhost/serve-cgi.py`:
+
+      PASSIST_SYNC_DIR=/tmp/passist-sync python3 deploy/dreamhost/serve-cgi.py
+
+- accounts are single json snapshots; deleting one is `rm` on the
+  file. a yearly `find ~/passist-sync-data -mtime +365 -delete` cron
+  keeps abandoned blobs from accumulating.
