@@ -21,6 +21,7 @@
 	export let fullscreen = false;
 
 	let siteswapShift = 0;
+	let shiftStep = 1;
 	let siteswap, strippedInput, originalSiteswap;
 	let layered;
 	let isLayered = false;
@@ -127,10 +128,23 @@
 	}
 
 	function shiftLeft() {
-		siteswapShift = (siteswapShift + 1) % period;
+		siteswapShift = (siteswapShift + shiftStep) % period;
 	}
 	function shiftRight() {
-		siteswapShift = (siteswapShift + period - 1) % period;
+		siteswapShift = (siteswapShift + period - shiftStep) % period;
+	}
+	// shifting a ghost hands pattern by one beat would put every throw
+	// on a ghost slot; the arrows skip to the next alignment that works
+	// (a plain function: loop variables inside reactive blocks confuse
+	// svelte's invalidation)
+	function ghostShiftStep(layered, layerLimbs, period) {
+		if (!layerLimbs || !layerLimbs.some(rotation => rotation && rotation.includes(null)))
+			return 1;
+		for (let s = 1; s < period; s++) {
+			if (!ghostThrowConflicts(layered.shift(s), layerLimbs))
+				return s;
+		}
+		return 1;
 	}
 	function getUrl(p = {}) {
 		p = Object.assign({
@@ -228,6 +242,7 @@ $:	{
 			siteswap = originalSiteswap.shift(siteswapShift);
 			layered = null;
 			layerHandsParsed = null;
+			shiftStep = 1;
 
 			if (nJugglers > 0) {
 				const jugglers = buildJugglers(nJugglers, sideBySide);
@@ -317,6 +332,7 @@ $:	{
 
 				siteswapValid = layered.isValid();
 				displayString = ghostDottedString(layered, parsedHands.layerLimbs);
+				shiftStep = ghostShiftStep(layered, parsedHands.layerLimbs, layered.period);
 				period = layered.period;
 				nProps = layered.nProps;
 				localPeriod = period;
