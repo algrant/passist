@@ -4,7 +4,7 @@
 	import CausalDiagramWidget from '$lib/CausalDiagramWidget.svelte';
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
-	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts, ghostDottedString } from '$lib/layeredsiteswap.mjs';
+	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts, ghostDottedString, syncNotationToLayers, layersToSyncNotation } from '$lib/layeredsiteswap.mjs';
 	import { feedSplitSync, arrangeFeedJugglers } from '$lib/feeds.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
@@ -233,6 +233,19 @@
 		return props;
 	}
 
+	// standard sync notation like (6x,4)* pasted into the input becomes
+	// two classic sync layers
+$:	{
+		if (siteswapInputs.length == 1 && String(siteswapInputs[0]).includes('(')) {
+			const layers = syncNotationToLayers(siteswapInputs[0]);
+			if (layers) {
+				siteswapShift = 0;
+				siteswapInputs = layers;
+				handsInputs = ['', ''];
+			}
+		}
+	}
+
 $:	{
 		isLayered = siteswapInputs.length > 1;
 
@@ -331,7 +344,9 @@ $:	{
 					handsValid = false;
 
 				siteswapValid = layered.isValid();
-				displayString = ghostDottedString(layered, parsedHands.layerLimbs);
+				// plain solo sync patterns read best in standard (6x,4)* notation
+				const syncNotation = nJugglers == 1 && siteswapValid ? layersToSyncNotation(layered) : null;
+				displayString = syncNotation || ghostDottedString(layered, parsedHands.layerLimbs);
 				shiftStep = ghostShiftStep(layered, parsedHands.layerLimbs, layered.period);
 				period = layered.period;
 				nProps = layered.nProps;

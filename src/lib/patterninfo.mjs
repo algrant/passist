@@ -1,7 +1,7 @@
 'use strict';
 
 import Siteswap from './siteswap.mjs';
-import LayeredSiteswap, { parseLayerHands } from './layeredsiteswap.mjs';
+import LayeredSiteswap, { parseLayerHands, layersToSyncNotation } from './layeredsiteswap.mjs';
 import { feedStructure } from './feeds.mjs';
 
 /*
@@ -94,7 +94,9 @@ function patternInfo(url)
 				props: [],
 			});
 			const kind = feedStructure(jif) ? 'feed' : (nJugglers > 1 ? 'passing' : 'solo');
-			short = shortString(layered, parsedHands.layerLimbs, kind == 'feed');
+			// solo sync patterns read best in standard (6x,4)* notation
+			short = (nJugglers == 1 && layersToSyncNotation(layered))
+				|| shortString(layered, parsedHands.layerLimbs, kind == 'feed');
 			if (!Number.isInteger(props))
 				return null;
 			return { jugglers: nJugglers, props, sync: true, kind, short };

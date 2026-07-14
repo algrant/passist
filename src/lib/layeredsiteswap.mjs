@@ -247,6 +247,59 @@ function ghostDottedString(layered, layerLimbs, separator = ' | ')
 	}).join(separator);
 }
 
+/**
+ * standard solo sync notation '(6x,4)(4,6x)' or '(6x,4)*' as two
+ * classic sync layers ['6x4', '46x'] - returns null if it does not
+ * parse ('*' repeats with the hands exchanged)
+ */
+function syncNotationToLayers(input)
+{
+	const s = String(input || '').replace(/\s+/g, '').toLowerCase();
+	const m = s.match(/^((?:\(\dx?,\dx?\))+)(\*?)$/);
+	if (!m)
+		return null;
+	const pairs = [...m[1].matchAll(/\((\dx?),(\dx?)\)/g)].map(p => [p[1], p[2]]);
+	if (m[2] == '*')
+		pairs.push(...pairs.map(([a, b]) => [b, a]));
+	return [pairs.map(p => p[0]).join(''), pairs.map(p => p[1]).join('')];
+}
+
+/**
+ * two classic sync layers as standard notation '(6x,4)*' - the most
+ * common way solo sync patterns are written; null when the pattern
+ * is not a plain solo sync siteswap (two layers, unit 1, even heights)
+ */
+function layersToSyncNotation(layered)
+{
+	if (layered.nLayers != 2 || !layered.units.every(unit => unit == 1))
+		return null;
+	const period = layered.period;
+	const pairs = [];
+	for (let i = 0; i < period; i++) {
+		const parts = [0, 1].map(k => {
+			const token = layered.token(k, i);
+			const target = token.target === null ? k : token.target;
+			if (token.height % 2 || token.height > 9)
+				return null;
+			return token.height + (target == k ? '' : 'x');
+		});
+		if (parts.includes(null))
+			return null;
+		pairs.push(parts);
+	}
+	// '*': the second half repeats the first with the hands exchanged
+	let star = '';
+	if (period % 2 == 0) {
+		const half = period / 2;
+		if (pairs.slice(0, half).every(([a, b], i) =>
+				pairs[half + i][0] == b && pairs[half + i][1] == a)) {
+			pairs.length = half;
+			star = '*';
+		}
+	}
+	return pairs.map(([a, b]) => '(' + a + ',' + b + ')').join('') + star;
+}
+
 export default class LayeredSiteswap {
 
 /**
@@ -1025,5 +1078,7 @@ export {
 	ghostThrowConflicts,
 	dottedLayerString,
 	ghostDottedString,
+	syncNotationToLayers,
+	layersToSyncNotation,
 	LAYER_CHARS,
 };

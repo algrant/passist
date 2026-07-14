@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts, dottedLayerString, ghostDottedString } from '../src/lib/layeredsiteswap.mjs';
+import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts, dottedLayerString, ghostDottedString, syncNotationToLayers, layersToSyncNotation } from '../src/lib/layeredsiteswap.mjs';
 import Jif from '../src/lib/jif.mjs';
 
 test('box parses and validates', () => {
@@ -374,6 +374,29 @@ test('ghost beat zeros read as dots', () => {
 	const parsed = parseLayerHands(['Ar _ Al _', '_ Br _ Bl', '_ Cr _ Cl'], 3, 3);
 	const feed = new LayeredSiteswap(['7b07c0', '07a06', '0607a'], parsed.units);
 	assert.is(ghostDottedString(feed, parsed.layerLimbs), '7b.7c. | .7a.6 | .6.7a');
+});
+
+test('standard sync notation converts both ways', () => {
+	// parsing (the '*' repeats with the hands exchanged)
+	assert.equal(syncNotationToLayers('(6x,4)*'), ['6x4', '46x']);
+	assert.equal(syncNotationToLayers('(6x,4)(4,6x)'), ['6x4', '46x']);
+	assert.equal(syncNotationToLayers('(4,4)'), ['4', '4']);
+	assert.equal(syncNotationToLayers(' (4, 4x)( 4x, 4) '), ['44x', '4x4']);
+	assert.is(syncNotationToLayers('(4,4'), null);
+	assert.is(syncNotationToLayers('531'), null);
+
+	// formatting reduces mirrored halves back to '*'
+	assert.is(layersToSyncNotation(new LayeredSiteswap(['6x4', '46x'])), '(6x,4)*');
+	assert.is(layersToSyncNotation(new LayeredSiteswap(['4', '4'])), '(4,4)');
+	assert.is(layersToSyncNotation(new LayeredSiteswap(['44x', '4x4'])), '(4,4x)*');
+
+	// not plain solo sync: per-juggler async layers keep the layer form
+	assert.is(layersToSyncNotation(new LayeredSiteswap(['441', '441'], [2, 2])), null);
+
+	// round trip through validity
+	const box = new LayeredSiteswap(syncNotationToLayers('(6x,4)*'));
+	assert.is(box.isValid(), true);
+	assert.is(box.nProps, 5);
 });
 
 test.run();
