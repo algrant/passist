@@ -423,8 +423,11 @@ $:	{
 	.save-button { font-size:1rem; vertical-align:middle; margin-left:0.3em }
 	.save-button.saved { color:#f08c00 }
 	.save-name { font-size:1rem; vertical-align:middle }
-	.save-link { font-size:1rem; vertical-align:middle; color:#868e96; text-decoration:none }
-	.save-link:hover { text-decoration:underline }
+	.save-name-button {
+		font-size:1rem; font-family:inherit; vertical-align:middle;
+		color:#868e96; background:none; border:none; cursor:text; padding:0
+	}
+	.save-name-button:hover { color:#495057; text-decoration:underline dotted }
 </style>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
@@ -475,7 +478,7 @@ $:	{
 						on:blur={e => namingSavedId = null}
 					>
 				{:else}
-					<a class=save-link href="/saved">{savedEntry.name}</a>
+					<button class=save-name-button title="rename this pattern" on:click={e => namingSavedId = savedEntry.id}>{savedEntry.name}</button>
 				{/if}
 			{:else}
 				<button class="pure-button save-button" title="save this pattern" on:click={saveCurrent}>☆ save</button>
