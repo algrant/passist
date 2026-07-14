@@ -1,7 +1,15 @@
 <script>
 	import { onMount } from 'svelte';
 	import { decodeSharedList, importSharedList } from '$lib/savedpatterns.mjs';
+	import patternInfo from '$lib/patterninfo.mjs';
 	import { goto } from '$app/navigation';
+
+	const infoCache = new Map();
+	function info(url) {
+		if (!infoCache.has(url))
+			infoCache.set(url, patternInfo(url));
+		return infoCache.get(url);
+	}
 
 	// the whole list travels in the url fragment - nothing is hosted
 	let shared = null;
@@ -54,7 +62,7 @@
 					{#each entry.tags || [] as tag}<span class=tag>#{tag}</span>{/each}
 					{#if entry.notes}<div class=notes>{entry.notes}</div>{/if}
 				</td>
-				<td><a class=open href={entry.url}>{entry.display || entry.url} ▶</a></td>
+				<td><a class=open href={entry.url}>{(info(entry.url) || {}).short || entry.display || entry.url} ▶</a></td>
 			</tr>
 		{/each}
 	</table>

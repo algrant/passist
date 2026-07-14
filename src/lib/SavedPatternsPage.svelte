@@ -239,7 +239,7 @@
 						</td>
 						<td>
 							<a class=open href={entry.url} on:click={e => openEntry(entry)} title="open this pattern to watch or edit">
-								{entry.display || entry.url} ▶
+								{(info(entry.url) || {}).short || entry.display || entry.url} ▶
 							</a>
 						</td>
 						<td class=badges>
