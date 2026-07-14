@@ -2,9 +2,11 @@
 """passist sync backend as a plain cgi script (e.g. on dreamhost).
 
 One POST endpoint, json in and out:
-  {"action": "create", "code": "...", "lists": [...]}  -> {"ok": true}
-  {"action": "fetch",  "code": "..."}                  -> {"lists": [...], "updatedAt": "..."}
-  {"action": "save",   "code": "...", "lists": [...]}  -> {"ok": true}
+  {"action": "create", "code": "...", "data": {...}}  -> {"ok": true}
+  {"action": "fetch",  "code": "..."}                 -> {"data": {...}, "updatedAt": "..."}
+  {"action": "save",   "code": "...", "data": {...}}  -> {"ok": true}
+
+data is an opaque json snapshot (currently { patterns, lists }).
 
 Codes are client-generated three word combinations; accounts are json
 files named by the sha256 of the code, so the codes themselves never
@@ -93,16 +95,16 @@ def main():
             respond(404, {'error': 'unknown code'})
 
     # create and save store the snapshot
-    lists = body.get('lists')
-    if not isinstance(lists, list):
-        respond(400, {'error': 'lists must be an array'})
+    data = body.get('data')
+    if not isinstance(data, (dict, list)):
+        respond(400, {'error': 'data must be an object'})
     if action == 'create' and os.path.exists(path):
         respond(409, {'error': 'code taken'})
     if action == 'save' and not os.path.exists(path):
         respond(404, {'error': 'unknown code'})
 
     write_atomic(path, json.dumps({
-        'lists': lists,
+        'data': data,
         'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }))
     respond(200, {'ok': True})
