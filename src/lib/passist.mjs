@@ -50,8 +50,9 @@ function siteswapUrl(p)
 		query.hands = handsLayers.map(hands => (hands || '').replace(/[^a-z_]+/gi, '-')).join('.');
 
 	const layers = siteswapLayers(p.siteswapInput);
+	// dots are display sugar for ghost beat zeros, urls use 0s
 	const path = layers === null ? '' :
-		(layers.map(s => s.replace(/[^0-9a-zA-Z]+/g, '')).join('.').replace(/^\.+$/, '') || '-');
+		(layers.map(s => s.replace(/\./g, '0').replace(/[^0-9a-zA-Z]+/g, '')).join('.').replace(/^\.+$/, '') || '-');
 	return U('/siteswap/' + path, query);
 }
 

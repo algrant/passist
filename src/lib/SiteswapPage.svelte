@@ -4,7 +4,7 @@
 	import CausalDiagramWidget from '$lib/CausalDiagramWidget.svelte';
 	import AnimationWidget from '$lib/AnimationWidget.svelte';
 	import Siteswap from '$lib/siteswap.mjs';
-	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts } from '$lib/layeredsiteswap.mjs';
+	import LayeredSiteswap, { parseLayerHands, ghostThrowConflicts, ghostDottedString } from '$lib/layeredsiteswap.mjs';
 	import { feedSplitSync, arrangeFeedJugglers } from '$lib/feeds.mjs';
 	import Icon from '$lib/Icon.svelte';
 	import InputField from '$lib/InputField.svelte';
@@ -290,7 +290,8 @@ $:	{
 				siteswapValid = false;
 			}
 		} else {
-			const strippedLayers = siteswapInputs.map(s => String(s).replace(/[^0-9a-zA-Z]/g, '').toLowerCase());
+			// dots are ghost beat zeros
+			const strippedLayers = siteswapInputs.map(s => String(s).replace(/\./g, '0').replace(/[^0-9a-zA-Z]/g, '').toLowerCase());
 			siteswap = null;
 			layered = null;
 
@@ -315,7 +316,7 @@ $:	{
 					handsValid = false;
 
 				siteswapValid = layered.isValid();
-				displayString = layered.prettyString();
+				displayString = ghostDottedString(layered, parsedHands.layerLimbs);
 				period = layered.period;
 				nProps = layered.nProps;
 				localPeriod = period;

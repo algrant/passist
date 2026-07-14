@@ -1,6 +1,6 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
-import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts } from '../src/lib/layeredsiteswap.mjs';
+import LayeredSiteswap, { defaultLayerHands, parseLayerHands, layerHandsString, ghostThrowConflicts, dottedLayerString, ghostDottedString } from '../src/lib/layeredsiteswap.mjs';
 import Jif from '../src/lib/jif.mjs';
 
 test('box parses and validates', () => {
@@ -360,6 +360,20 @@ test('generated patterns are valid, canonic and unique', () => {
 		assert.is(ls.nProps, 3, str + ' props');
 		assert.is(ls.canonicString(), str, str + ' canonic');
 	}
+});
+
+test('ghost beat zeros read as dots', () => {
+	// string level (used by the route loader)
+	assert.is(dottedLayerString('7b07c0', 'Ar _ Al _'), '7b.7c.');
+	assert.is(dottedLayerString('07a06', '_ Br _ Bl'), '.7a.6');
+	assert.is(dottedLayerString('7b07c0', 'Ar Al'), '7b07c0'); // no ghosts, no dots
+	assert.is(dottedLayerString('402', 'Ar _ Al'), '4.2');     // ghost zero dotted
+	assert.is(dottedLayerString('420', 'Ar _ Al'), '420');     // real zeros stay zeros
+
+	// display level (used for the pattern heading)
+	const parsed = parseLayerHands(['Ar _ Al _', '_ Br _ Bl', '_ Cr _ Cl'], 3, 3);
+	const feed = new LayeredSiteswap(['7b07c0', '07a06', '0607a'], parsed.units);
+	assert.is(ghostDottedString(feed, parsed.layerLimbs), '7b.7c. | .7a.6 | .6.7a');
 });
 
 test.run();

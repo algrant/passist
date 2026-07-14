@@ -1,4 +1,5 @@
 import { defaults, hands2limbs, limbs2hands } from '$lib/passist.mjs';
+import { dottedLayerString } from '$lib/layeredsiteswap.mjs';
 
 export async function load({ url, params }) {
 	let nJugglers = parseInt(url.searchParams.get('jugglers'));
@@ -18,8 +19,11 @@ export async function load({ url, params }) {
 		handsInputs.push('');
 	handsInputs.length = siteswapInputs.length;
 
+	// ghost beat zeros show as dots in the inputs
+	const dottedInputs = siteswapInputs.map((s, k) => dottedLayerString(s, handsInputs[k]));
+
 	return {
-		siteswapInputs,
+		siteswapInputs: dottedInputs,
 		nJugglers,
 		handsInputs,
 		fullscreen: parseInt(url.searchParams.get('fullscreen')),

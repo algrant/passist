@@ -98,6 +98,11 @@
 	.layer-buttons { display:inline-flex; margin-bottom:1em }
 	.layer-buttons button { margin-right:0.5em }
 
+	/* aligned beats read much easier in a fixed width font */
+	:global(input.siteswap), .hands-input input {
+		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	}
+
 	/* one row per layer, hands input to the right of the siteswap input */
 	.layer-row { flex-basis:100%; display:flex; flex-flow:row wrap; align-items:center }
 
@@ -120,7 +125,7 @@
 			attr={{
 				class:     'siteswap',
 				inputmode: 'verbatim',
-				pattern:   '[0-9a-zA-Z ]+',
+				pattern:   '[0-9a-zA-Z. ]+',
 				size:      10,
 			}}
 			/>
@@ -183,7 +188,7 @@
 					attr={{
 						class:     'siteswap',
 						inputmode: 'verbatim',
-						pattern:   '[0-9a-zA-Z ]+',
+						pattern:   '[0-9a-zA-Z. ]+',
 						size:      10,
 					}}
 					/>

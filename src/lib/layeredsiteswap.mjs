@@ -213,6 +213,40 @@ function ghostThrowConflicts(layered, layerLimbs)
 	return false;
 }
 
+/**
+ * ghost beat zeros read as dots: '7b07c0' with hands 'Ar _ Al _'
+ * shows as '7b.7c.' - display sugar only, urls and parsing use 0s
+ */
+function dottedLayerString(layerString, handsInput)
+{
+	if (!handsInput || !handsInput.includes('_'))
+		return layerString;
+	const ghosts = String(handsInput).trim().split(/\s+/).map(entry => entry == '_');
+	if (!ghosts.length)
+		return layerString;
+	const tokens = String(layerString).match(/\d[a-z]*/gi) || [];
+	return tokens.map((token, i) => token == '0' && ghosts[i % ghosts.length] ? '.' : token).join('');
+}
+
+/**
+ * pretty string with ghost beat zeros as dots (needs the parsed
+ * layerLimbs to know where the ghosts are)
+ */
+function ghostDottedString(layered, layerLimbs, separator = ' | ')
+{
+	return layered.layerStrings.map((_, k) => {
+		const rotation = layerLimbs && layerLimbs[k] || [];
+		const parts = [];
+		for (let i = 0; i < layered.layers[k].length; i++) {
+			const token = layered.token(k, i);
+			parts.push(token.height == 0 && rotation.length && rotation[i % rotation.length] === null
+				? '.'
+				: LayeredSiteswap.tokenToString(token, k, layered.nLayers));
+		}
+		return parts.join('');
+	}).join(separator);
+}
+
 export default class LayeredSiteswap {
 
 /**
@@ -989,5 +1023,7 @@ export {
 	layerHandsString,
 	parseLayerHands,
 	ghostThrowConflicts,
+	dottedLayerString,
+	ghostDottedString,
 	LAYER_CHARS,
 };

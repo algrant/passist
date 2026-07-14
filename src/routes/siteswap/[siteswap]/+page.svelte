@@ -8,7 +8,7 @@
 	let siteswapInputs, nJugglers, handsInputs, fullscreen;
 	({ siteswapInputs, nJugglers, handsInputs, fullscreen } = data);
 
-	$:  useLocalStorage && siteswapInputs.some(s => s) && localStorage.setItem("siteswap", siteswapInputs.join('.'));
+	$:  useLocalStorage && siteswapInputs.some(s => s) && localStorage.setItem("siteswap", siteswapInputs.map(s => String(s).replace(/\./g, '0')).join('.'));
 	$:  useLocalStorage && nJugglers && localStorage.setItem("nJugglers", nJugglers);
 	// hands belong to the stored siteswap - also stored when empty, stale
 	// hands on another pattern would be worse than none
