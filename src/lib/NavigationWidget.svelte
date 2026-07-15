@@ -19,6 +19,7 @@
 		{ path:'/lists',     title:'Lists' },
 		jifdev ? { path:'/jif',       title:'Jif' } : null,
 		{ path:'/about',     title:'About' },
+		{ path:'/mobile/library', title:'📱 mobile beta' },
 	].filter(Boolean);
 
 </script>
