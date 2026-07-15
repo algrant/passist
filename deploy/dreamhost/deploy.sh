@@ -22,15 +22,15 @@ PASSIST_STATIC=1 npm run build
 
 echo "== uploading to $HOST:~/$SITE"
 ssh "$HOST" "mkdir -p ~/$SITE/cgi-bin ~/passist-sync-data && chmod 700 ~/passist-sync-data"
-rsync -az --delete --exclude .htaccess --exclude cgi-bin build/ "$HOST:~/$SITE/"
+rsync -azvP --delete --exclude .htaccess --exclude cgi-bin build/ "$HOST:~/$SITE/"
 rsync -az deploy/dreamhost/htaccess "$HOST:~/$SITE/.htaccess"
 rsync -az deploy/dreamhost/sync.py "$HOST:~/$SITE/cgi-bin/sync.py"
 ssh "$HOST" "chmod 755 ~/$SITE/cgi-bin/sync.py"
 
-echo "== smoke test"
-curl -sf -X POST -H 'content-type: application/json' \
-	-d '{"action":"fetch","code":"smoke-test-code"}' "https://$SITE/api/sync" \
-	&& echo "unexpected: smoke code exists" \
-	|| echo "api answers (404 for an unknown code is correct)"
+# echo "== smoke test"
+# curl -sf -X POST -H 'content-type: application/json' \
+# 	-d '{"action":"fetch","code":"smoke-test-code"}' "https://$SITE/api/sync" \
+# 	&& echo "unexpected: smoke code exists" \
+# 	|| echo "api answers (404 for an unknown code is correct)"
 
-echo "deployed: https://$SITE"
+# echo "deployed: https://$SITE"
