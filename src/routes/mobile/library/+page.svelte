@@ -9,12 +9,26 @@
 	import patternInfo from '$lib/patterninfo.mjs';
 	import { knownSiteswaps } from '$lib/patterns.mjs';
 	import { siteswapUrl } from '$lib/passist.mjs';
+	import BottomSheet from '$lib/BottomSheet.svelte';
 
 	let query = '';
 	let chip = 'all';          // 'all' | 'saved' | 'classics' | a tag
 	let activeListId = null;   // list mode
 	let adding = false;        // list mode: show non-members to add
 	let shareStatus = '';
+
+	// a saved-pattern url opens on the mobile pattern page
+	const mobileUrl = url => url.startsWith('/siteswap/') ? '/mobile/pattern' + url.slice('/siteswap'.length) : url;
+
+	// bottom sheet for naming/renaming lists
+	let sheetOpen = false, sheetTitle = '', sheetValue = '', sheetAction = null;
+	function askName(title, value, action) {
+		sheetTitle = title; sheetValue = value; sheetAction = action; sheetOpen = true;
+	}
+	function onSheetConfirm(e) {
+		const name = String(e.detail || '').trim();
+		if (name && sheetAction) sheetAction(name);
+	}
 
 	// the canon, in library rows (computed once) - several named entries
 	// can canonicalize to the same url, so keep the first of each
@@ -104,14 +118,10 @@
 			shareStatus = url;
 	}
 	function renameActive() {
-		const name = prompt('rename list', activeList.name);
-		if (name)
-			renameList(activeList.id, name);
+		askName('Rename list', activeList.name, name => renameList(activeList.id, name));
 	}
 	function newList() {
-		const name = prompt('name the new list');
-		if (name)
-			openList(createList(name).id);
+		askName('New list', '', name => openList(createList(name).id));
 	}
 </script>
 
@@ -198,7 +208,7 @@
 			<button class=star class:on={row.saved} title={row.saved ? 'remove from saved' : 'save this pattern'}
 				on:click={e => toggleStar(row)}>{row.saved ? '★' : '☆'}</button>
 			<div class=info>
-				<a href={row.url}>{row.name || (info(row.url) || {}).short || row.display}</a>
+				<a href={mobileUrl(row.url)}>{row.name || (info(row.url) || {}).short || row.display}</a>
 				{#each row.tags || [] as tag}<span class=tag>#{tag}</span>{/each}
 				<div class=short>{(info(row.url) || {}).short || row.display}</div>
 				<div class=meta>
@@ -221,7 +231,7 @@
 					<button title="add to list" on:click={e => addToList(activeList.id, row.id)}>＋</button>
 				</div>
 			{/if}
-			<a class=play href={row.url} title="open pattern">▶</a>
+			<a class=play href={mobileUrl(row.url)} title="open pattern">▶</a>
 		</div>
 	{:else}
 		<div class=footer>nothing here yet — star patterns anywhere, or search the classics</div>
@@ -234,3 +244,6 @@
 		{/if}
 	</div>
 </div>
+
+<BottomSheet bind:open={sheetOpen} title={sheetTitle} bind:value={sheetValue}
+	placeholder="list name" confirmLabel="Save" on:confirm={onSheetConfirm} />

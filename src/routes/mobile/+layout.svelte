@@ -1,8 +1,12 @@
 <script>
 	import { page } from '$app/stores';
 	import { onMount } from 'svelte';
+	import '$lib/mobile.css';
 
 	$: path = $page?.url?.pathname || '';
+	// last pattern opened, so the Pattern tab returns you there
+	let lastPattern = '/mobile/pattern/645?jugglers=2';
+	$: if (path.startsWith('/mobile/pattern/')) lastPattern = path + ($page?.url?.search || '');
 
 	// svelte keeps component css forever, so the classic-chrome hiding
 	// must be gated on a body class that follows this layout's lifecycle
@@ -34,7 +38,7 @@
 </div>
 
 <nav>
-	<a href="/siteswap" class:active={path.startsWith('/siteswap')}><span class=ico>🤹</span>Pattern</a>
+	<a href={lastPattern} class:active={path.startsWith('/mobile/pattern')}><span class=ico>🤹</span>Pattern</a>
 	<a href="/mobile/library" class:active={path.startsWith('/mobile/library')}><span class=ico>📚</span>Library</a>
 	<a href="/mobile/make" class:active={path.startsWith('/mobile/make')}><span class=ico>🛠</span>Make</a>
 	<a href="/mobile/more" class:active={path.startsWith('/mobile/more')}><span class=ico>⋯</span>More</a>

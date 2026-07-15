@@ -23,9 +23,9 @@
 </div>
 
 <div class=cards>
-	<a class=door href="/siteswap">
+	<a class=door href="/mobile/pattern/645?jugglers=2">
 		<div class=head><span class=ico>⌨️</span><b>Type it in</b></div>
-		<p>Know the notation? Straight to the pattern page.</p>
+		<p>Know the notation? Straight to the pattern page and its keypad.</p>
 	</a>
 	<a class=door href="/siteswap-generator">
 		<div class=head><span class=ico>🎲</span><b>Siteswap generator</b></div>
