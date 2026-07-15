@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mockup · make</title>
+<style>
+	* { box-sizing:border-box; margin:0 }
+	body { font-family:-apple-system, system-ui, sans-serif; color:#212529;
+		background:#f1f5f2; padding-bottom:4.5em }
+	.top { position:sticky; top:0; z-index:5; background:#19b85b; color:#fff; padding:0.7em 0.9em }
+	.top h1 { font-size:1.1em }
+	.top input { width:100%; margin-top:0.5em; padding:0.6em 0.8em; font-size:1em;
+		border:none; border-radius:0.5em; font-family:ui-monospace, Menlo, monospace }
+	.top .hint { font-size:0.75em; opacity:0.85; margin-top:0.35em }
+	.cards { padding:0.7em; max-width:34em; margin:0 auto }
+	.door { display:block; background:#fff; border-radius:0.8em; box-shadow:0 1px 4px rgba(0,0,0,0.07);
+		margin-bottom:0.7em; padding:0.9em 1em; text-decoration:none; color:inherit }
+	.door:active { background:#eafaf1 }
+	.door .head { display:flex; align-items:center; gap:0.6em }
+	.door .ico { font-size:1.6em }
+	.door b { color:#0b5637; font-size:1.05em }
+	.door p { color:#495057; font-size:0.85em; margin:0.3em 0 0.5em }
+	.sample { display:flex; gap:0.35em; flex-wrap:wrap }
+	.sample span { font-family:ui-monospace, Menlo, monospace; font-size:0.8em;
+		background:#eafaf1; color:#0b5637; border-radius:0.4em; padding:0.15em 0.5em }
+	nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#19b85b;
+		padding-bottom:env(safe-area-inset-bottom) }
+	nav a { flex:1; text-align:center; padding:0.55em 0 0.5em; color:#eafaf1;
+		text-decoration:none; font-size:0.7em }
+	nav a .ico { display:block; font-size:1.5em; line-height:1.2 }
+	nav a.active { background:#12a352; color:#fff; font-weight:700 }
+</style>
+</head>
+<body>
+
+<div class=top>
+	<h1>Make a pattern</h1>
+	<div class=hint>wizards and searchers — patterns that don't exist yet</div>
+</div>
+
+<div class=cards>
+	<a class=door href="b-cards.html">
+		<div class=head><span class=ico>⌨️</span><b>Type it in</b></div>
+		<p>Know the notation? Straight to the pattern page with the keypad.</p>
+		<div class=sample><span>86277</span><span>(6x,4)*</span><span>7b.7c. | .7a.6</span></div>
+	</a>
+	<a class=door href="#">
+		<div class=head><span class=ico>🎲</span><b>Siteswap generator</b></div>
+		<p>Every valid pattern for your props, period and jugglers. Sync layers included.</p>
+		<div class=sample><span>6 clubs · period 4 · 2 jugglers</span></div>
+	</a>
+	<a class=door href="#">
+		<div class=head><span class=ico>🔄</span><b>Prechac</b></div>
+		<p>Symmetric passing patterns, prechacthis style: everyone juggles the same thing, shifted.</p>
+		<div class=sample><span>3 jugglers · 9 clubs</span><span>4b33 · 34c3 · 334a</span></div>
+	</a>
+	<a class=door href="#">
+		<div class=head><span class=ico>🤝</span><b>Feed wizard</b></div>
+		<p>Give a feeder or feedee sequence, get complete feeds — everyone at the same tempo.</p>
+		<div class=sample><span>A: 7b 7c</span><span>B&C: 7a 6</span></div>
+	</a>
+</div>
+
+<nav>
+	<a href="b-cards.html"><span class=ico>🤹</span>Pattern</a>
+	<a href="find.html"><span class=ico>🔍</span>Find</a>
+	<a class=active href="make.html"><span class=ico>🛠</span>Make</a>
+	<a href="index.html"><span class=ico>⋯</span>More</a>
+</nav>
+</body>
+</html>
