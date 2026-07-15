@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>passist redesign · phase 1</title>
+<style>
+	* { box-sizing:border-box }
+	body { font-family:-apple-system, system-ui, sans-serif; margin:0; color:#212529; line-height:1.5 }
+	header { background:#19b85b; color:#fff; padding:1.2em 1em }
+	header h1 { margin:0; font-size:1.3em }
+	header p { margin:0.2em 0 0; opacity:0.9; font-size:0.9em }
+	main { padding:1em; max-width:38em; margin:0 auto }
+	h2 { font-size:1.05em; margin:1.6em 0 0.4em; color:#0b5637 }
+	ol, ul { padding-left:1.3em; margin:0.3em 0 }
+	li { margin:0.25em 0 }
+	li b { color:#0b5637 }
+	.mock { display:block; background:#fff; border:2px solid #19b85b; border-radius:0.8em;
+		padding:0.9em 1em; margin:0.8em 0; text-decoration:none; color:inherit }
+	.mock:active { background:#eafaf1 }
+	.mock b { font-size:1.05em; color:#0b5637 }
+	.mock span { display:block; color:#495057; font-size:0.9em; margin-top:0.2em }
+	small.note { color:#868e96 }
+	table { border-collapse:collapse; width:100%; font-size:0.9em }
+	td, th { text-align:left; padding:0.3em 0.5em; border-bottom:1px solid #e9ecef; vertical-align:top }
+	th { color:#0b5637 }
+</style>
+</head>
+<body>
+<header>
+	<h1>passist redesign · phase 1</h1>
+	<p>jobs · principles · structure — plus two directions to try on your phone</p>
+</header>
+<main>
+
+<h2>Try these on your phone first</h2>
+<a class=mock href="a-stage.html"><b>Direction A — “Stage”</b>
+	<span>The animation is the whole screen. Everything else is caption,
+	overlay, or a pull-up drawer. Built for showing a partner at the gym.</span></a>
+<a class=mock href="b-cards.html"><b>Direction B — “Cards”</b>
+	<span>A scrolling column of cards: animation, start hands, throws,
+	editing. Denser, closer to today, information-forward. Includes the
+	siteswap keypad idea — tap the notation.</span></a>
+<small class=note>Both use the real animation widget — rotate, pinch, tap to pause.
+They share the same bottom navigation so you can judge that separately.</small>
+
+<h2>Jobs, ranked</h2>
+<table>
+<tr><th>At the gym (phone)</th><th>At the desk</th></tr>
+<tr><td>1. Show a partner the animation + who starts with which clubs</td>
+	<td>1. Explore: generator, prechac, feed wizard</td></tr>
+<tr><td>2. Pull up tonight's list</td><td>2. Build and reorder lists for a session</td></tr>
+<tr><td>3. Look up a pattern by name or notation, fast</td>
+	<td>3. Understand deeply: causal diagrams, local tables</td></tr>
+<tr><td>4. Star / tag / note the thing we just invented</td>
+	<td>4. Share lists, manage sync and backups</td></tr>
+<tr><td>5. Small tweaks mid-session (one more club, swap a throw)</td><td></td></tr>
+</table>
+
+<h2>Principles (argue with these)</h2>
+<ol>
+	<li><b>Watching beats reading.</b> The canvas is the hero; notation is a caption until asked for more.</li>
+	<li><b>One thumb.</b> Primary actions live at the bottom, targets ≥ 44px, nothing depends on hover.</li>
+	<li><b>Progressive disclosure.</b> Name + animation first; tables, grids and diagrams unfold on demand.</li>
+	<li><b>Typing notation is the last resort.</b> Names, lists, generators and a dedicated keypad come first.</li>
+	<li><b>Keep the personality.</b> Green, the cube, the meeseeks — playful, not corporate.</li>
+</ol>
+
+<h2>Proposed mobile structure</h2>
+<ul>
+	<li><b>Watch</b> — the pattern page. The app opens here, on your last pattern.</li>
+	<li><b>Find</b> — one hub with three doors: siteswap generator, prechac, feed wizard.</li>
+	<li><b>Saved</b> — pool and lists merged into one browsable place; lists act as filters/folders.</li>
+	<li><b>More</b> — sync, backups, wish box, about.</li>
+</ul>
+<small class=note>Desktop keeps fuller navigation — this collapse is for small screens.
+Biggest open question: do generator / prechac / feed really merge into one Find,
+or does that bury tools you use constantly?</small>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mockup B · cards</title>
+<style>
+	* { box-sizing:border-box; margin:0 }
+	body { font-family:-apple-system, system-ui, sans-serif; color:#212529;
+		background:#f1f5f2; padding-bottom:4.5em }
+
+	/* compact sticky header: identity + notation */
+	.top { position:sticky; top:0; z-index:5; background:#19b85b; color:#fff;
+		padding:0.6em 0.9em calc(0.6em) }
+	.top .row { display:flex; align-items:center; gap:0.6em }
+	.top h1 { font-size:1.1em; flex:1 }
+	.top .star { background:none; border:none; color:#ffd43b; font-size:1.4em }
+	.top .notation { display:inline-block; margin-top:0.25em; font-family:ui-monospace, Menlo, monospace;
+		background:rgba(255,255,255,0.16); border:1px dashed rgba(255,255,255,0.6);
+		border-radius:0.4em; padding:0.15em 0.6em; font-size:1em; color:#fff }
+	.chips { display:flex; gap:0.35em; margin-top:0.45em }
+	.chip { background:rgba(255,255,255,0.2); border-radius:1em; padding:0.1em 0.7em; font-size:0.72em }
+
+	.cards { padding:0.7em; max-width:34em; margin:0 auto }
+	.card { background:#fff; border-radius:0.8em; box-shadow:0 1px 4px rgba(0,0,0,0.07);
+		margin-bottom:0.7em; overflow:hidden }
+	.card h3 { font-size:0.78em; text-transform:uppercase; letter-spacing:0.05em;
+		color:#868e96; padding:0.7em 1em 0 }
+	.card .body { padding:0.5em 1em 0.9em }
+
+	.anim { height:38vh; min-height:15em; position:relative }
+	.anim .widget { position:absolute; inset:0 }
+
+	.start { display:flex; gap:2em; align-items:center }
+	.start .j b { font-size:1.5em; color:#0b5637 }
+	.start .j span { color:#868e96; font-size:0.85em }
+	.throws { font-family:ui-monospace, Menlo, monospace; font-size:1.15em; line-height:1.9 }
+	.throws b { color:#0da35c }
+	.grid { display:flex; gap:0.4em }
+	.cell { flex:1; text-align:center; border:1px solid #dee2e6; border-radius:0.5em; padding:0.3em 0 }
+	.cell .h { font-family:ui-monospace, Menlo, monospace; font-size:1.2em }
+	.cell button { border:none; background:none; color:#0da35c; font-size:0.9em; display:block; margin:0 auto }
+	.linkrow { display:flex; gap:0.5em }
+	.linkrow a { flex:1; text-align:center; border:1px solid #ced4da; color:#0b5637;
+		border-radius:0.5em; padding:0.7em 0; text-decoration:none; font-size:0.95em }
+
+	/* the siteswap keypad */
+	.keypad { position:fixed; left:0; right:0; bottom:0; z-index:10; background:#fff;
+		border-top:1px solid #ced4da; box-shadow:0 -4px 16px rgba(0,0,0,0.12);
+		padding:0.5em 0.5em calc(0.5em + env(safe-area-inset-bottom));
+		display:none; grid-template-columns:repeat(6, 1fr); gap:0.4em }
+	.keypad.show { display:grid }
+	.keypad button { padding:0.8em 0; font-size:1.15em; border:1px solid #dee2e6;
+		border-radius:0.5em; background:#f8f9fa; font-family:ui-monospace, Menlo, monospace }
+	.keypad button.op { background:#eafaf1; color:#0b5637 }
+	.keypad button.done { background:#19b85b; color:#fff; grid-column:span 2 }
+
+	nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#19b85b;
+		padding-bottom:env(safe-area-inset-bottom) }
+	nav a { flex:1; text-align:center; padding:0.55em 0 0.5em; color:#eafaf1;
+		text-decoration:none; font-size:0.7em }
+	nav a .ico { display:block; font-size:1.5em; line-height:1.2 }
+	nav a.active { background:#12a352; color:#fff; font-weight:700 }
+</style>
+</head>
+<body>
+
+<div class=top>
+	<div class=row>
+		<h1>why not</h1>
+		<button class=star>★</button>
+	</div>
+	<button class=notation onclick="keypad.classList.toggle('show')">86277 ✎</button>
+	<div class=chips>
+		<span class=chip>passing</span><span class=chip>2 jugglers</span><span class=chip>6 clubs</span>
+	</div>
+</div>
+
+<div class=cards>
+	<div class="card anim"><div class=widget id=animation></div></div>
+
+	<div class=card>
+		<h3>Who starts</h3>
+		<div class=body><div class=start>
+			<div class=j><b>A</b> <span>2 | 1 &nbsp;starts</span></div>
+			<div class=j><b>B</b> <span>1 | 2</span></div>
+		</div></div>
+	</div>
+
+	<div class=card>
+		<h3>Local throws</h3>
+		<div class=body><div class=throws>
+			A&nbsp;&nbsp;8 2 <b>7p</b> 6 <b>7p</b><br>
+			B&nbsp;&nbsp;6 <b>7p</b> 8 2 <b>7p</b>
+		</div></div>
+	</div>
+
+	<div class=card>
+		<h3>Change it — tap a throw</h3>
+		<div class=body><div class=grid>
+			<div class=cell><button>▲</button><span class=h>8</span><button>▼</button></div>
+			<div class=cell><button>▲</button><span class=h>2</span><button>▼</button></div>
+			<div class=cell><button>▲</button><span class=h>7p</span><button>▼</button></div>
+			<div class=cell><button>▲</button><span class=h>6</span><button>▼</button></div>
+			<div class=cell><button>▲</button><span class=h>7p</span><button>▼</button></div>
+		</div></div>
+	</div>
+
+	<div class=card>
+		<h3>Go deeper</h3>
+		<div class=body><div class=linkrow>
+			<a href="#">causal diagram</a>
+			<a href="#">build a feed →</a>
+		</div></div>
+	</div>
+</div>
+
+<div class=keypad id=keypad>
+	<button>7</button><button>8</button><button>9</button><button class=op>x</button><button class=op>p</button><button class=op>⌫</button>
+	<button>4</button><button>5</button><button>6</button><button class=op>a</button><button class=op>b</button><button class=op>c</button>
+	<button>1</button><button>2</button><button>3</button><button>0</button><button class=op>.</button><button class=op>|</button>
+	<button class=op onclick="keypad.classList.remove('show')">hide</button><button>space</button><button class=op>(</button><button class=op>)</button>
+	<button class=done onclick="keypad.classList.remove('show')">done ✓</button>
+</div>
+
+<nav>
+	<a class=active href="b-cards.html"><span class=ico>▶</span>Watch</a>
+	<a href="#"><span class=ico>🔍</span>Find</a>
+	<a href="#"><span class=ico>★</span>Saved</a>
+	<a href="index.html"><span class=ico>⋯</span>More</a>
+</nav>
+
+<script type="module">
+import AnimationWidget from '/api/animation-widget-standalone.mjs';
+fetch('/api/examples/holy_grail.jif')
+	.then(r => r.json())
+	.then(jif => new AnimationWidget({
+		target: document.getElementById('animation'),
+		props: { jif, animationSpeed: 0.7 },
+	}));
+</script>
+</body>
+</html>

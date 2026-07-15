@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mockup A · stage</title>
+<style>
+	* { box-sizing:border-box; margin:0 }
+	html, body { height:100% }
+	body { font-family:-apple-system, system-ui, sans-serif; color:#212529;
+		display:flex; flex-direction:column; overflow:hidden }
+
+	/* the stage: animation fills everything above the drawer + nav */
+	.stage { position:relative; flex:1; min-height:0; background:#c9edd6 }
+	.stage .widget { position:absolute; inset:0 }
+
+	/* caption overlay: name, notation, facts */
+	.caption { position:absolute; left:0.8em; bottom:0.8em; right:5em; pointer-events:none; z-index:30 }
+	.caption h1 { font-size:1.25em; color:#0b5637;
+		text-shadow:0 1px 4px rgba(255,255,255,0.9) }
+	.caption .notation { font-family:ui-monospace, Menlo, monospace; font-size:1em; color:#212529;
+		text-shadow:0 1px 4px rgba(255,255,255,0.9) }
+	.chips { margin-top:0.4em; display:flex; gap:0.35em; flex-wrap:wrap }
+	.chip { background:rgba(255,255,255,0.85); border-radius:1em; padding:0.15em 0.7em;
+		font-size:0.75em; color:#0b5637; font-weight:600 }
+
+	/* floating actions, thumb side */
+	.actions { position:absolute; right:0.6em; bottom:0.8em; display:flex; z-index:30;
+		flex-direction:column; gap:0.55em }
+	.fab { width:3em; height:3em; border-radius:50%; border:none; font-size:1.1em;
+		background:rgba(255,255,255,0.92); color:#0b5637; box-shadow:0 2px 8px rgba(0,0,0,0.18) }
+	.fab.star { color:#f08c00 }
+
+	/* pull-up drawer */
+	.drawer { background:#fff; border-top:1px solid #dee2e6; transition:max-height 0.25s ease;
+		max-height:2.6em; overflow:hidden }
+	.drawer.open { max-height:60vh; overflow-y:auto }
+	.drawer .handle { width:100%; border:none; background:none; padding:0.6em;
+		font-size:0.9em; color:#0b5637; font-weight:600 }
+	.drawer section { padding:0 1em 1em }
+	.drawer h3 { font-size:0.8em; text-transform:uppercase; letter-spacing:0.05em;
+		color:#868e96; margin:0.9em 0 0.3em }
+	.start { display:flex; gap:1.5em }
+	.start div { text-align:center }
+	.start b { font-size:1.4em; color:#0b5637 }
+	.start span { display:block; font-size:0.75em; color:#868e96 }
+	.throws { font-family:ui-monospace, Menlo, monospace; font-size:1.05em }
+	.throws b { color:#0da35c }
+	.rowbtns { display:flex; gap:0.5em; margin-top:0.3em }
+	.rowbtns button { flex:1; padding:0.7em; font-size:1em; border:1px solid #ced4da;
+		border-radius:0.5em; background:#fff; color:#0b5637 }
+
+	/* bottom navigation */
+	nav { display:flex; background:#19b85b; padding-bottom:env(safe-area-inset-bottom) }
+	nav a { flex:1; text-align:center; padding:0.55em 0 0.5em; color:#eafaf1;
+		text-decoration:none; font-size:0.7em }
+	nav a .ico { display:block; font-size:1.5em; line-height:1.2 }
+	nav a.active { background:#12a352; color:#fff; font-weight:700 }
+</style>
+</head>
+<body>
+
+<div class=stage>
+	<div class=widget id=animation></div>
+	<div class=caption>
+		<h1>holy grail</h1>
+		<div class=notation>9 7 5 · ⟨local: 9.5p 7 5.5p | …⟩</div>
+		<div class=chips>
+			<span class=chip>passing</span>
+			<span class=chip>2 jugglers</span>
+			<span class=chip>7 clubs</span>
+		</div>
+	</div>
+	<div class=actions>
+		<button class="fab star" title="saved">★</button>
+		<button class=fab title="shift left">◄</button>
+		<button class=fab title="shift right">►</button>
+		<button class=fab title="share">↗</button>
+	</div>
+</div>
+
+<div class=drawer id=drawer>
+	<button class=handle onclick="drawer.classList.toggle('open')">▲ details</button>
+	<section>
+		<h3>Who starts</h3>
+		<div class=start>
+			<div><b>A</b> <span>2 | 2</span></div>
+			<div><b>B</b> <span>2 | 1</span></div>
+		</div>
+		<h3>Local throws</h3>
+		<div class=throws>A&nbsp; <b>9.5p</b> 7 <b>5.5p</b> &nbsp;·&nbsp; B&nbsp; 7 <b>9.5p</b> 5</div>
+		<h3>Change it</h3>
+		<div class=rowbtns>
+			<button>▲ prop</button>
+			<button>▼ prop</button>
+			<button>edit throws</button>
+		</div>
+		<h3>Understand it</h3>
+		<div class=rowbtns>
+			<button>causal diagram</button>
+			<button>build a feed →</button>
+		</div>
+	</section>
+</div>
+
+<nav>
+	<a class=active href="a-stage.html"><span class=ico>▶</span>Watch</a>
+	<a href="#"><span class=ico>🔍</span>Find</a>
+	<a href="#"><span class=ico>★</span>Saved</a>
+	<a href="index.html"><span class=ico>⋯</span>More</a>
+</nav>
+
+<script type="module">
+import AnimationWidget from '/api/animation-widget-standalone.mjs';
+fetch('/api/examples/holy_grail.jif')
+	.then(r => r.json())
+	.then(jif => new AnimationWidget({
+		target: document.getElementById('animation'),
+		props: { jif, animationSpeed: 0.7 },
+	}));
+</script>
+</body>
+</html>
