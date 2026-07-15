@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>mockup B · cards</title>
+<title>mockup B · cards (live)</title>
 <style>
 	* { box-sizing:border-box; margin:0 }
 	body { font-family:-apple-system, system-ui, sans-serif; color:#212529;
 		background:#f1f5f2; padding-bottom:4.5em }
 
-	/* compact sticky header: identity + notation */
 	.top { position:sticky; top:0; z-index:5; background:#19b85b; color:#fff;
-		padding:0.6em 0.9em calc(0.6em) }
+		padding:0.6em 0.9em }
 	.top .row { display:flex; align-items:center; gap:0.6em }
 	.top h1 { font-size:1.1em; flex:1 }
 	.top .star { background:none; border:none; color:#ffd43b; font-size:1.4em }
 	.top .notation { display:inline-block; margin-top:0.25em; font-family:ui-monospace, Menlo, monospace;
 		background:rgba(255,255,255,0.16); border:1px dashed rgba(255,255,255,0.6);
-		border-radius:0.4em; padding:0.15em 0.6em; font-size:1em; color:#fff }
-	.chips { display:flex; gap:0.35em; margin-top:0.45em }
+		border-radius:0.4em; padding:0.15em 0.6em; font-size:1.05em; color:#fff }
+	.top .notation.invalid { background:rgba(160,20,20,0.55); border-color:#ffc9c9 }
+	.chips { display:flex; gap:0.35em; margin-top:0.45em; flex-wrap:wrap }
 	.chip { background:rgba(255,255,255,0.2); border-radius:1em; padding:0.1em 0.7em; font-size:0.72em }
 
 	.cards { padding:0.7em; max-width:34em; margin:0 auto }
@@ -33,18 +33,14 @@
 
 	.start { display:flex; gap:2em; align-items:center }
 	.start .j b { font-size:1.5em; color:#0b5637 }
-	.start .j span { color:#868e96; font-size:0.85em }
+	.start .j span { color:#868e96; font-size:0.95em; font-family:ui-monospace, Menlo, monospace }
+	.legend { color:#adb5bd; font-size:0.75em; margin-top:0.3em }
 	.throws { font-family:ui-monospace, Menlo, monospace; font-size:1.15em; line-height:1.9 }
 	.throws b { color:#0da35c }
-	.grid { display:flex; gap:0.4em }
-	.cell { flex:1; text-align:center; border:1px solid #dee2e6; border-radius:0.5em; padding:0.3em 0 }
-	.cell .h { font-family:ui-monospace, Menlo, monospace; font-size:1.2em }
-	.cell button { border:none; background:none; color:#0da35c; font-size:0.9em; display:block; margin:0 auto }
 	.linkrow { display:flex; gap:0.5em }
 	.linkrow a { flex:1; text-align:center; border:1px solid #ced4da; color:#0b5637;
 		border-radius:0.5em; padding:0.7em 0; text-decoration:none; font-size:0.95em }
 
-	/* the siteswap keypad */
 	.keypad { position:fixed; left:0; right:0; bottom:0; z-index:10; background:#fff;
 		border-top:1px solid #ced4da; box-shadow:0 -4px 16px rgba(0,0,0,0.12);
 		padding:0.5em 0.5em calc(0.5em + env(safe-area-inset-bottom));
@@ -52,6 +48,7 @@
 	.keypad.show { display:grid }
 	.keypad button { padding:0.8em 0; font-size:1.15em; border:1px solid #dee2e6;
 		border-radius:0.5em; background:#f8f9fa; font-family:ui-monospace, Menlo, monospace }
+	.keypad button:active { background:#c9edd6 }
 	.keypad button.op { background:#eafaf1; color:#0b5637 }
 	.keypad button.done { background:#19b85b; color:#fff; grid-column:span 2 }
 
@@ -67,43 +64,27 @@
 
 <div class=top>
 	<div class=row>
-		<h1>why not</h1>
+		<h1 id=title>86277</h1>
 		<button class=star>★</button>
 	</div>
-	<button class=notation onclick="keypad.classList.toggle('show')">86277 ✎</button>
-	<div class=chips>
-		<span class=chip>passing</span><span class=chip>2 jugglers</span><span class=chip>6 clubs</span>
-	</div>
+	<button class=notation id=notation onclick="keypad.classList.toggle('show')">86277 ✎</button>
+	<div class=chips id=chips></div>
 </div>
 
 <div class=cards>
 	<div class="card anim"><div class=widget id=animation></div></div>
 
 	<div class=card>
-		<h3>Who starts</h3>
-		<div class=body><div class=start>
-			<div class=j><b>A</b> <span>2 | 1 &nbsp;starts</span></div>
-			<div class=j><b>B</b> <span>1 | 2</span></div>
-		</div></div>
+		<h3>Who starts · right | left</h3>
+		<div class=body>
+			<div class=start id=starts></div>
+			<div class=legend>clubs in each hand at the start</div>
+		</div>
 	</div>
 
 	<div class=card>
 		<h3>Local throws</h3>
-		<div class=body><div class=throws>
-			A&nbsp;&nbsp;8 2 <b>7p</b> 6 <b>7p</b><br>
-			B&nbsp;&nbsp;6 <b>7p</b> 8 2 <b>7p</b>
-		</div></div>
-	</div>
-
-	<div class=card>
-		<h3>Change it — tap a throw</h3>
-		<div class=body><div class=grid>
-			<div class=cell><button>▲</button><span class=h>8</span><button>▼</button></div>
-			<div class=cell><button>▲</button><span class=h>2</span><button>▼</button></div>
-			<div class=cell><button>▲</button><span class=h>7p</span><button>▼</button></div>
-			<div class=cell><button>▲</button><span class=h>6</span><button>▼</button></div>
-			<div class=cell><button>▲</button><span class=h>7p</span><button>▼</button></div>
-		</div></div>
+		<div class=body><div class=throws id=throws></div></div>
 	</div>
 
 	<div class=card>
@@ -116,28 +97,77 @@
 </div>
 
 <div class=keypad id=keypad>
-	<button>7</button><button>8</button><button>9</button><button class=op>x</button><button class=op>p</button><button class=op>⌫</button>
-	<button>4</button><button>5</button><button>6</button><button class=op>a</button><button class=op>b</button><button class=op>c</button>
-	<button>1</button><button>2</button><button>3</button><button>0</button><button class=op>.</button><button class=op>|</button>
-	<button class=op onclick="keypad.classList.remove('show')">hide</button><button>space</button><button class=op>(</button><button class=op>)</button>
-	<button class=done onclick="keypad.classList.remove('show')">done ✓</button>
+	<button data-k=7>7</button><button data-k=8>8</button><button data-k=9>9</button><button class=op data-k=x>x</button><button class=op data-k=p>p</button><button class=op data-k=⌫>⌫</button>
+	<button data-k=4>4</button><button data-k=5>5</button><button data-k=6>6</button><button class=op data-k=a>a</button><button class=op data-k=b>b</button><button class=op data-k=c>c</button>
+	<button data-k=1>1</button><button data-k=2>2</button><button data-k=3>3</button><button data-k=0>0</button><button class=op data-k=.>.</button><button class=op data-k=clear>clear</button>
+	<button class=done onclick="keypad.classList.remove('show')">done ✓</button><button class=op data-k=(>(</button><button class=op data-k=)>)</button><button class=op data-k=,>,</button>
 </div>
 
 <nav>
 	<a class=active href="b-cards.html"><span class=ico>▶</span>Watch</a>
-	<a href="#"><span class=ico>🔍</span>Find</a>
-	<a href="#"><span class=ico>★</span>Saved</a>
+	<a href="find.html"><span class=ico>🔍</span>Find</a>
+	<a href="saved.html"><span class=ico>★</span>Saved</a>
 	<a href="index.html"><span class=ico>⋯</span>More</a>
 </nav>
 
 <script type="module">
 import AnimationWidget from '/api/animation-widget-standalone.mjs';
-fetch('/api/examples/holy_grail.jif')
-	.then(r => r.json())
-	.then(jif => new AnimationWidget({
-		target: document.getElementById('animation'),
-		props: { jif, animationSpeed: 0.7 },
-	}));
+import Siteswap from './siteswap.mjs';
+
+const propColors = ['#c0392b','#0c0d5d','#f45d20','#ed4694','#6f5499','#00dc3c','#ffd700','#f2f2f2'];
+const nJugglers = 2;
+const limbs = Array.from({ length: 2 * nJugglers }, (_, i) =>
+	({ juggler: i % nJugglers, type: (i < nJugglers ? 'right' : 'left') + ' hand' }));
+
+let input = '86277';
+let widget = null;
+
+function render() {
+	notation.textContent = (input || '…') + ' ✎';
+	title.textContent = input || '…';
+	const stripped = input.toLowerCase().replace(/[^0-9a-z]/g, '');
+	const s = new Siteswap(stripped);
+	const valid = stripped && s.isValid() && Number.isInteger(s.nProps);
+	notation.classList.toggle('invalid', !valid);
+	if (!valid) {
+		chips.innerHTML = '<span class=chip>not juggleable — keep typing</span>';
+		return;
+	}
+	chips.innerHTML = ['passing', nJugglers + ' jugglers', s.nProps + ' clubs', 'period ' + s.period]
+		.map(text => '<span class=chip>' + text + '</span>').join('');
+
+	const configs = s.startConfigurations(limbs);
+	starts.innerHTML = configs.map(j =>
+		'<div class=j><b>' + j.name + '</b> <span>' +
+		(j.startProps['right hand'] || 0) + ' | ' + (j.startProps['left hand'] || 0) +
+		'</span></div>').join('');
+	throws.innerHTML = configs.map(j =>
+		j.name + '&nbsp;&nbsp;' + j.local.map(t =>
+			t ? (t.desc ? '<b>' + t.siteswap + t.desc + '</b>' : t.siteswap) : '·'
+		).join(' ')).join('<br>');
+
+	const jif = s.toJif({
+		jugglers: Array.from({ length: nJugglers }, () => ({})),
+		limbs,
+		props: Array.from({ length: s.nProps }, (_, i) =>
+			({ color: propColors[i % propColors.length], type: 'club' })),
+		flipTwos: true,
+	});
+	if (widget)
+		widget.$destroy();
+	widget = new AnimationWidget({ target: document.getElementById('animation'), props: { jif, animationSpeed: 0.7 } });
+}
+
+keypad.addEventListener('click', e => {
+	const k = e.target.dataset && e.target.dataset.k;
+	if (!k) return;
+	if (k == '⌫') input = input.slice(0, -1);
+	else if (k == 'clear') input = '';
+	else input += k;
+	render();
+});
+
+render();
 </script>
 </body>
 </html>
