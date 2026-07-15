@@ -32,6 +32,8 @@
 	header .meeseeks { height:6rem; position:absolute; right:2em }
 	header h1, header h2 { padding-left:6.5rem }
 	header h2 { font-size:1.25rem}
+	header .forknote { font-size:0.8em; color:#0b4a56; text-decoration:none; white-space:nowrap }
+	header .forknote:hover { text-decoration:underline }
 
 	main {max-width:none !important }
 	@media (min-width:1200px){main{max-width:1140px !important}}
@@ -59,7 +61,9 @@
 		</div>
 		<div style="flex:1">
 			<h1>passist{servertype ? ' ' + servertype : ''}</h1>
-			<h2>passing siteswap assistant</h2>
+			<h2>passing siteswap assistant
+				<a class=forknote href="https://passist.org" title="this is an experimental fork - the original lives at passist.org">· a fork of passist.org</a>
+			</h2>
 		</div>
 		<div>
 			<img class="meeseeks" src="/images/mr_meeseeks_proud2.png" alt="mr meeseeks" />

@@ -2,6 +2,16 @@
 import { marked } from 'marked';
 let source = `
 
+## This is a fork
+
+You're looking at an experimental fork of [passist.org](https://passist.org)
+by Christian Helbling — the original and canonical passing siteswap
+assistant. This fork ([github.com/algrant/passist](https://github.com/algrant/passist))
+adds synchronous throws via layers, a prechac tab, a feed wizard,
+saved patterns with lists and sync, and other experiments that may be
+rough, wrong, or wonderful. If you landed here by accident and just
+want the real thing, head to [passist.org](https://passist.org).
+
 ## Purpose
 This is the passing siteswap assistant helping you to find, start and animate [passing](https://en.wikipedia.org/wiki/Passing_(juggling)) patterns. 
 
