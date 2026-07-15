@@ -6,7 +6,25 @@ RewriteEngine On
 # the sync + wishes api (a python cgi script)
 RewriteRule ^api/sync$ /cgi-bin/sync.py [L]
 
+# missing build assets must 404, never fall back to the spa shell -
+# otherwise a service worker installing during a deploy caches html
+# bytes as javascript and poisons the browser until cleared
+RewriteCond %{REQUEST_URI} ^/(_app|api|cgi-bin)/
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ - [R=404,L]
+
 # spa fallback: unknown paths are client side routes
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ /index.html [L]
+
+# the entry points must revalidate on every visit so deploys and
+# service worker updates land immediately...
+<FilesMatch "^(index\.html|service-worker\.js|manifest\.json)$">
+	Header set Cache-Control "no-cache"
+</FilesMatch>
+
+# ...while hashed immutable assets can cache forever
+<FilesMatch "\.[A-Za-z0-9_-]{8,}\.(js|css|mjs)$">
+	Header set Cache-Control "public, max-age=31536000, immutable"
+</FilesMatch>
