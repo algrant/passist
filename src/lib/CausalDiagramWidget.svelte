@@ -157,8 +157,8 @@ $: {
 </script>
 
 <style>
-	.arrowStroke { stroke:#007bff }
-	.arrowFill   {   fill:#007bff }
+	.arrowStroke { stroke:#0da35c }
+	.arrowFill   {   fill:#0da35c }
 	circle { stroke:#343a40 }
 	circle.right { fill:white }
 	circle.left  { fill:#b7c8d5 }

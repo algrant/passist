@@ -160,7 +160,7 @@
 		font-family:inherit; font-size:0.85em; border:1px solid #ced4da;
 		border-radius:0.8em; background:#fff; padding:0.1em 0.8em; cursor:pointer
 	}
-	.filterbar .kind.active { background:#007bff; border-color:#007bff; color:#fff }
+	.filterbar .kind.active { background:#0da35c; border-color:#0da35c; color:#fff }
 	p.hint { color:#868e96 }
 	p.backup { margin-top:1.5em; border-top:1px solid #e9ecef; padding-top:0.8em }
 	.importmessage { color:#868e96; font-size:0.9em; margin-left:0.5em }

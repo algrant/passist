@@ -248,7 +248,7 @@
 		padding:0.25em 0.6em; cursor:pointer; text-decoration:none
 	}
 	.options button:hover, .options a:hover { background:#f0f4f8 }
-	.options button.active { background:#007bff; color:#fff; border-color:#007bff }
+	.options button.active { background:#0da35c; color:#fff; border-color:#0da35c }
 	.options button.active .role { color:#cfe2ff }
 	:global(button.reset svg) {
 		height: 1.2em;

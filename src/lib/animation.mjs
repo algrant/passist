@@ -17,7 +17,7 @@ const footWidth      = 0.8  * hu; // original: 0.46
 const gravity = -9.8;
 
 const colors = {
-	sky: '#24b59f',
+	sky: '#24b571',
 	horizon: '#eff9b7',
 	fog: '#ffffee',
 	ground1: '#937a24',

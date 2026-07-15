@@ -170,10 +170,10 @@
 		padding:0.15em 0.4em; margin:0.1em 0; background:#fff; min-width:2em
 	}
 	button.throw:hover { background:#f0f4f8 }
-	button.throw.selected { background:#007bff; color:#fff; border-color:#007bff }
+	button.throw.selected { background:#0da35c; color:#fff; border-color:#0da35c }
 	button.throw.ghost { visibility:visible; border-color:transparent; background:none; color:#adb5bd; cursor:default }
 	.hint { color:#8a949e; font-size:0.75em; margin:0 0 0.2em 0 }
-	.hint a { color:#007bff; cursor:pointer }
+	.hint a { color:#0da35c; cursor:pointer }
 </style>
 
 {#if rows.length}

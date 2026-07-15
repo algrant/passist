@@ -176,7 +176,7 @@
 	.isMaximized  { position:fixed; top:0; right:0; bottom:0; left:0 }
 	canvas { position:absolute; top:0; right:0; bottom:0; left:0; z-index:10; cursor:grab }
 	canvas.dragging { cursor:grabbing }
-	.background {  position:absolute; z-index:0; top:0; right:0; bottom:0; left:0; background-color:#c9ede7 }
+	.background {  position:absolute; z-index:0; top:0; right:0; bottom:0; left:0; background-color:#c9edd6 }
 	.controls { position:absolute; z-index:20 }
 	.position-top    { top:1ex }
 	.position-left   { left:1ex }

@@ -18,7 +18,7 @@
 		box-sizing: border-box;
 	}
 
-	header { background-color:#19a2ba; margin-bottom:0.5rem; padding:1rem 1rem 0 }
+	header { background-color:#19b85b; margin-bottom:0.5rem; padding:1rem 1rem 0 }
 	header .container { display:flex; flex-wrap:wrap; margin:auto; padding-bottom:3em; position:relative }
 
 	@media (min-width:1200px){ header .container{max-width:1140px} }
@@ -32,7 +32,7 @@
 	header .meeseeks { height:6rem; position:absolute; right:2em }
 	header h1, header h2 { padding-left:6.5rem }
 	header h2 { font-size:1.25rem}
-	header .forknote { font-size:0.8em; color:#0b4a56; text-decoration:none; white-space:nowrap }
+	header .forknote { font-size:0.8em; color:#0b5637; text-decoration:none; white-space:nowrap }
 	header .forknote:hover { text-decoration:underline }
 
 	main {max-width:none !important }
@@ -42,7 +42,7 @@
 </style>
 
 <svelte:head>
-	<meta name="theme-color" content="#19a2ba">
+	<meta name="theme-color" content="#19b85b">
 	<link rel='stylesheet' href='/pure-2.0.3-min.css'>
 	<link rel='stylesheet' href='/pure-2.0.3-grids-responsive-min.css'>
 	<link rel='stylesheet' href='/global2.css'>
