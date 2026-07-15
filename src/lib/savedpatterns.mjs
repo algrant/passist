@@ -1,6 +1,6 @@
 'use strict';
 
-import { writable, get } from 'svelte/store';
+import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/environment';
 import { encodeShare, decodeShare } from './sharecodec.mjs';
 import { generateSyncCode, normalizeSyncCode, isSyncCode } from './words.mjs';
@@ -16,11 +16,19 @@ import { generateSyncCode, normalizeSyncCode, isSyncCode } from './words.mjs';
  * lists }. optional sync pushes that snapshot to the server (a three
  * word code names the account); sharing a list needs no server: a
  * snapshot travels base64url encoded in the /list#... url fragment.
+ *
+ * deletions leave tombstones ({ id, deleted: true, updatedAt }) so
+ * they win the union merges used by sync and the cross tab storage
+ * listener - without them a deleted pattern resurrects from any older
+ * copy (another tab, the server before the next push). the app only
+ * ever sees live entries through the derived stores; tombstones prune
+ * themselves after 90 days.
  */
 
 const STORAGE_KEY = 'savedPatterns';
 const SYNC_CODE_KEY = 'savedPatternsSyncCode';
 const API = '/api/sync';
+const TOMBSTONE_DAYS = 90;
 const useLocalStorage = browser === true && 'localStorage' in window;
 
 const now = () => new Date().toISOString();
@@ -28,6 +36,13 @@ const now = () => new Date().toISOString();
 function newId(prefix)
 {
 	return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function pruneTombstones(items)
+{
+	const cutoff = Date.now() - TOMBSTONE_DAYS * 24 * 3600 * 1000;
+	return items.filter(item => !item.deleted
+		|| (Date.parse(item.updatedAt || '') || 0) > cutoff);
 }
 
 function load()
@@ -39,7 +54,10 @@ function load()
 		if (Array.isArray(parsed)) // version 1: a flat array of patterns
 			return { patterns: parsed, lists: [] };
 		if (Array.isArray(parsed.patterns)) // version 3
-			return { patterns: parsed.patterns, lists: Array.isArray(parsed.lists) ? parsed.lists : [] };
+			return {
+				patterns: pruneTombstones(parsed.patterns),
+				lists: pruneTombstones(Array.isArray(parsed.lists) ? parsed.lists : []),
+			};
 		if (Array.isArray(parsed.lists)) {
 			// version 2 kept patterns inside lists: flatten into the pool,
 			// several lists survive as references
@@ -62,8 +80,13 @@ function load()
 }
 
 const loaded = load();
-const savedPatterns = writable(loaded.patterns);
-const savedLists = writable(loaded.lists);
+const patternsRaw = writable(loaded.patterns);
+const listsRaw = writable(loaded.lists);
+
+// what the app sees: live entries only, tombstones stay internal
+const savedPatterns = derived(patternsRaw, items => items.filter(item => !item.deleted));
+const savedLists = derived(listsRaw, items => items.filter(item => !item.deleted));
+
 const syncCode = writable(useLocalStorage && localStorage.getItem(SYNC_CODE_KEY) || '');
 const syncStatus = writable('');
 
@@ -75,8 +98,8 @@ function persist()
 	try {
 		localStorage.setItem(STORAGE_KEY, JSON.stringify({
 			version: 3,
-			patterns: get(savedPatterns),
-			lists: get(savedLists),
+			patterns: get(patternsRaw),
+			lists: get(listsRaw),
 		}));
 	} catch (e) {
 		// quota exceeded - keep the in-memory state
@@ -84,7 +107,7 @@ function persist()
 }
 
 if (useLocalStorage) {
-	for (const store of [savedPatterns, savedLists]) {
+	for (const store of [patternsRaw, listsRaw]) {
 		store.subscribe(() => {
 			persist();
 			if (syncReady && get(syncCode))
@@ -96,8 +119,8 @@ if (useLocalStorage) {
 	window.addEventListener('storage', e => {
 		if (e.key == STORAGE_KEY) {
 			const data = load();
-			savedPatterns.set(mergeById(data.patterns, get(savedPatterns)));
-			savedLists.set(mergeById(data.lists, get(savedLists)));
+			patternsRaw.set(mergeById(data.patterns, get(patternsRaw)));
+			listsRaw.set(mergeById(data.lists, get(listsRaw)));
 		}
 	});
 	if (get(syncCode))
@@ -116,21 +139,24 @@ function savePattern({ name, url, display, tags, notes })
 		notes: notes || '',
 		createdAt: now(), updatedAt: now(),
 	};
-	savedPatterns.update(patterns => [entry, ...patterns]);
+	patternsRaw.update(patterns => [entry, ...patterns]);
 	return entry;
 }
 
 function updatePattern(id, changes)
 {
-	savedPatterns.update(patterns => patterns.map(entry =>
-		entry.id == id ? { ...entry, ...changes, updatedAt: now() } : entry));
+	patternsRaw.update(patterns => patterns.map(entry =>
+		entry.id == id && !entry.deleted
+			? { ...entry, ...changes, updatedAt: now() }
+			: entry));
 }
 
 function removePattern(id)
 {
-	savedPatterns.update(patterns => patterns.filter(entry => entry.id != id));
-	savedLists.update(lists => lists.map(list =>
-		list.patternIds.includes(id)
+	patternsRaw.update(patterns => patterns.map(entry =>
+		entry.id == id ? { id, deleted: true, updatedAt: now() } : entry));
+	listsRaw.update(lists => lists.map(list =>
+		!list.deleted && list.patternIds.includes(id)
 			? { ...list, patternIds: list.patternIds.filter(x => x != id), updatedAt: now() }
 			: list));
 }
@@ -140,41 +166,42 @@ function removePattern(id)
 function createList(name)
 {
 	const list = { id: newId('l'), name: name || 'New list', patternIds: [], createdAt: now(), updatedAt: now() };
-	savedLists.update(lists => [...lists, list]);
+	listsRaw.update(lists => [...lists, list]);
 	return list;
 }
 
 function renameList(id, name)
 {
-	savedLists.update(lists => lists.map(list =>
-		list.id == id ? { ...list, name, updatedAt: now() } : list));
+	listsRaw.update(lists => lists.map(list =>
+		list.id == id && !list.deleted ? { ...list, name, updatedAt: now() } : list));
 }
 
 function removeList(id)
 {
-	savedLists.update(lists => lists.filter(list => list.id != id));
+	listsRaw.update(lists => lists.map(list =>
+		list.id == id ? { id, deleted: true, patternIds: [], updatedAt: now() } : list));
 }
 
 function addToList(listId, patternId)
 {
-	savedLists.update(lists => lists.map(list =>
-		list.id == listId && !list.patternIds.includes(patternId)
+	listsRaw.update(lists => lists.map(list =>
+		list.id == listId && !list.deleted && !list.patternIds.includes(patternId)
 			? { ...list, patternIds: [...list.patternIds, patternId], updatedAt: now() }
 			: list));
 }
 
 function removeFromList(listId, patternId)
 {
-	savedLists.update(lists => lists.map(list =>
-		list.id == listId
+	listsRaw.update(lists => lists.map(list =>
+		list.id == listId && !list.deleted
 			? { ...list, patternIds: list.patternIds.filter(x => x != patternId), updatedAt: now() }
 			: list));
 }
 
 function moveInList(listId, patternId, delta)
 {
-	savedLists.update(lists => lists.map(list => {
-		if (list.id != listId)
+	listsRaw.update(lists => lists.map(list => {
+		if (list.id != listId || list.deleted)
 			return list;
 		const ids = [...list.patternIds];
 		const from = ids.indexOf(patternId);
@@ -191,7 +218,7 @@ function moveInList(listId, patternId, delta)
 function listPatterns(list, patterns)
 {
 	return list.patternIds
-		.map(id => patterns.find(entry => entry.id == id))
+		.map(id => patterns.find(entry => entry.id == id && !entry.deleted))
 		.filter(Boolean);
 }
 
@@ -234,10 +261,11 @@ function decodeSharedList(code)
 function importSharedList(shared)
 {
 	const ids = [];
-	savedPatterns.update(patterns => {
+	patternsRaw.update(patterns => {
 		const added = [];
 		for (const p of shared.patterns) {
-			const known = patterns.find(entry => entry.url == p.url) || added.find(entry => entry.url == p.url);
+			const known = patterns.find(entry => !entry.deleted && entry.url == p.url)
+				|| added.find(entry => entry.url == p.url);
 			if (known) {
 				ids.push(known.id);
 			} else {
@@ -249,7 +277,7 @@ function importSharedList(shared)
 		return [...added, ...patterns];
 	});
 	const list = { id: newId('l'), name: shared.name || 'Shared list', patternIds: ids, createdAt: now(), updatedAt: now() };
-	savedLists.update(lists => [...lists, list]);
+	listsRaw.update(lists => [...lists, list]);
 	return list;
 }
 
@@ -257,36 +285,54 @@ function importSharedList(shared)
 
 function exportJson()
 {
-	return JSON.stringify({ version: 3, patterns: get(savedPatterns), lists: get(savedLists) }, null, '\t');
+	// includes tombstones on purpose: restoring a backup must not
+	// resurrect patterns deleted since
+	return JSON.stringify({ version: 3, patterns: get(patternsRaw), lists: get(listsRaw) }, null, '\t');
 }
 
 function sanitizePatterns(raw)
 {
 	return raw
-		.filter(p => p && typeof p.url == 'string' && p.url.startsWith('/'))
-		.map(p => ({
-			id: typeof p.id == 'string' ? p.id : newId('p'),
-			name: String(p.name || ''),
-			url: p.url,
-			display: String(p.display || ''),
-			tags: sanitizeTags(p.tags),
-			notes: String(p.notes || '').slice(0, 2000),
-			createdAt: p.createdAt || now(),
-			updatedAt: p.updatedAt || now(),
-		}));
+		.map(p => {
+			if (!p || typeof p != 'object')
+				return null;
+			if (p.deleted && typeof p.id == 'string')
+				return { id: p.id, deleted: true, updatedAt: p.updatedAt || now() };
+			if (typeof p.url != 'string' || !p.url.startsWith('/'))
+				return null;
+			return {
+				id: typeof p.id == 'string' ? p.id : newId('p'),
+				name: String(p.name || ''),
+				url: p.url,
+				display: String(p.display || ''),
+				tags: sanitizeTags(p.tags),
+				notes: String(p.notes || '').slice(0, 2000),
+				createdAt: p.createdAt || now(),
+				updatedAt: p.updatedAt || now(),
+			};
+		})
+		.filter(Boolean);
 }
 
 function sanitizeLists(raw, knownIds)
 {
 	return raw
-		.filter(list => list && typeof list == 'object' && Array.isArray(list.patternIds))
-		.map(list => ({
-			id: typeof list.id == 'string' ? list.id : newId('l'),
-			name: String(list.name || 'Imported list'),
-			patternIds: list.patternIds.filter(id => knownIds.has(id)),
-			createdAt: list.createdAt || now(),
-			updatedAt: list.updatedAt || now(),
-		}));
+		.map(list => {
+			if (!list || typeof list != 'object')
+				return null;
+			if (list.deleted && typeof list.id == 'string')
+				return { id: list.id, deleted: true, patternIds: [], updatedAt: list.updatedAt || now() };
+			if (!Array.isArray(list.patternIds))
+				return null;
+			return {
+				id: typeof list.id == 'string' ? list.id : newId('l'),
+				name: String(list.name || 'Imported list'),
+				patternIds: list.patternIds.filter(id => knownIds.has(id)),
+				createdAt: list.createdAt || now(),
+				updatedAt: list.updatedAt || now(),
+			};
+		})
+		.filter(Boolean);
 }
 
 // accepts the version 3 export, version 2 (patterns inside lists) and
@@ -315,14 +361,18 @@ function importJson(text)
 		}));
 	}
 	const patterns = sanitizePatterns(rawPatterns);
-	if (!patterns.length)
+	const live = patterns.filter(p => !p.deleted);
+	if (!live.length)
 		return { error: 'no patterns found in this file' };
-	const knownIds = new Set([...patterns, ...get(savedPatterns)].map(entry => entry.id));
+	const knownIds = new Set([...patterns, ...get(patternsRaw)].map(entry => entry.id));
 	const lists = sanitizeLists(rawLists, knownIds);
-	savedPatterns.update(local => mergeById(patterns, local));
+	patternsRaw.update(local => mergeById(patterns, local));
 	if (lists.length)
-		savedLists.update(local => mergeById(lists, local));
-	return { patterns: patterns.length, lists: lists.length };
+		listsRaw.update(local => mergeById(lists, local));
+	return {
+		patterns: live.length,
+		lists: lists.filter(list => !list.deleted).length,
+	};
 }
 
 /* -------------------------------------------------------------- sync */
@@ -348,7 +398,7 @@ function schedulePush()
 
 function snapshot()
 {
-	return { patterns: get(savedPatterns), lists: get(savedLists) };
+	return { patterns: get(patternsRaw), lists: get(listsRaw) };
 }
 
 async function push()
@@ -365,8 +415,8 @@ async function push()
 	}
 }
 
-// union by id, newer updatedAt wins - used once when signing in, after
-// that the local snapshot simply overwrites the server copy
+// union by id, newer updatedAt wins - tombstones beat older live
+// entries, so deletions propagate instead of resurrecting
 function mergeById(remote, local)
 {
 	const byId = new Map();
@@ -375,7 +425,7 @@ function mergeById(remote, local)
 		if (!seen || (item.updatedAt || '') > (seen.updatedAt || ''))
 			byId.set(item.id, item);
 	}
-	return [...byId.values()];
+	return pruneTombstones([...byId.values()]);
 }
 
 async function pullAndMerge(code)
@@ -384,8 +434,8 @@ async function pullAndMerge(code)
 	try {
 		const remote = await api({ action: 'fetch', code });
 		const data = remote.data || {};
-		savedPatterns.set(mergeById(Array.isArray(data.patterns) ? data.patterns : [], get(savedPatterns)));
-		savedLists.set(mergeById(Array.isArray(data.lists) ? data.lists : [], get(savedLists)));
+		patternsRaw.set(mergeById(Array.isArray(data.patterns) ? data.patterns : [], get(patternsRaw)));
+		listsRaw.set(mergeById(Array.isArray(data.lists) ? data.lists : [], get(listsRaw)));
 		syncStatus.set('synced');
 		return true;
 	} catch (e) {
