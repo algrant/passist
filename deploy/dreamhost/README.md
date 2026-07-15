@@ -24,17 +24,15 @@ Account data goes to `~/passist-sync-data` (change via the
 
 ## 3. .htaccess in the web root
 
-    Options +ExecCGI
-    AddHandler cgi-script .py
-    RewriteEngine On
+Upload `deploy/dreamhost/htaccess` as `~/pass.algrant.ca/.htaccess`
+(it wires the api rewrite, cgi handler and spa fallback).
 
-    # the sync api
-    RewriteRule ^api/sync$ /cgi-bin/sync.py [L]
+## one command instead of 1-3
 
-    # spa fallback: unknown paths are client-side routes
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^ /index.html [L]
+    deploy/dreamhost/deploy.sh user@server.dreamhost.com pass.algrant.ca
+
+builds, uploads, installs the cgi script and .htaccess, prepares the
+data dir and smoke tests the api.
 
 ## notes
 
@@ -76,3 +74,14 @@ inbox stays short. Guards: 1000 chars per wish, 20 wishes per ip per
 day, and the box stops accepting at 5 mb so it can never fill the
 disk. If wishes ever need structure (status, replies), that's the
 point to move them into the app - not before.
+
+## if something 500s
+
+- check the domain has **Passenger disabled** in the dreamhost panel
+  (passenger intercepts requests before .htaccess cgi rules run)
+- `Options +ExecCGI` can be refused on some configs; if the error log
+  says so, delete that line (dreamhost usually has cgi enabled already)
+- the script must be executable (`chmod 755 cgi-bin/sync.py`) and owned
+  by your user; dreamhost runs cgi as you via suexec
+- first aid: `ssh` in and run it by hand:
+  `echo '{"action":"fetch","code":"a-b-c"}' | REQUEST_METHOD=POST CONTENT_LENGTH=32 ./sync.py`

@@ -1,0 +1,12 @@
+# passist on dreamhost-style shared hosting - upload as .htaccess
+Options +ExecCGI
+AddHandler cgi-script .py
+RewriteEngine On
+
+# the sync + wishes api (a python cgi script)
+RewriteRule ^api/sync$ /cgi-bin/sync.py [L]
+
+# spa fallback: unknown paths are client side routes
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ /index.html [L]
