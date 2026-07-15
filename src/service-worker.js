@@ -46,7 +46,13 @@ self.addEventListener('fetch', event => {
 
 	// always serve static files and bundler-generated assets from cache
 	if (url.host === self.location.host && cached.has(url.pathname)) {
-		event.respondWith(caches.match(event.request));
+		// ignoreVary: hosts that send Vary: User-Agent make strict cache
+		// matching fail in chrome; and a miss must fall back to the
+		// network instead of turning into a network error response
+		event.respondWith(
+			caches.match(event.request, { ignoreVary: true })
+				.then(response => response || fetch(event.request))
+		);
 		return;
 	}
 
@@ -64,7 +70,7 @@ self.addEventListener('fetch', event => {
 					cache.put(event.request, response.clone());
 					return response;
 				} catch(err) {
-					const response = await cache.match(event.request);
+					const response = await cache.match(event.request, { ignoreVary: true });
 					if (response) return response;
 
 					throw err;
