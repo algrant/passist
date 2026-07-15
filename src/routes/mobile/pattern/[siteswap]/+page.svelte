@@ -72,6 +72,25 @@
 			shift = (shift + delta + built.period) % built.period;
 	}
 
+	// vanilla startConfigurations give a flat list of throw objects;
+	// layered give one array of throws per beat - flatten to one row of
+	// tokens either way. a real pass carries a <sub> marker, a self does not
+	function localTokens(config) {
+		const out = [];
+		for (const cell of config.local) {
+			if (cell == null) {
+				out.push(null);
+			} else if (Array.isArray(cell)) {
+				for (const th of cell)
+					out.push(th);
+			} else {
+				out.push(cell);
+			}
+		}
+		return out;
+	}
+	const isPass = t => t && typeof t.desc == 'string' && t.desc.includes('sub');
+
 	const KEYS = [
 		'7','8','9','x','p','back',
 		'4','5','6','a','b','c',
@@ -170,7 +189,7 @@
 				<div class=m-body>
 					<div class=throws>
 						{#each built.startConfigurations as j}
-							<div>{j.name}&nbsp;&nbsp;{#each j.local as t}{#if t}{#if t.desc}<b>{t.siteswap}{@html t.desc}</b>{:else}{t.siteswap}{/if}{:else}·{/if} {/each}</div>
+							<div>{j.name}&nbsp;&nbsp;{#each localTokens(j) as t}{#if t}{#if isPass(t)}<b>{t.siteswap}{@html t.desc}</b>{:else}{t.siteswap}{/if}{:else}·{/if} {/each}</div>
 						{/each}
 					</div>
 					<div class=shiftrow>
