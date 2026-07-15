@@ -1,7 +1,8 @@
 <svelte:options namespace=svg />
 
 <script>
-	import { feedStructure } from '$lib/feeds.mjs';
+	// relative, not $lib: this widget is also bundled standalone by rollup.api.js
+	import { feedStructure } from './feeds.mjs';
 
 	export let jif;
 	export let startConfigurations;
