@@ -72,24 +72,25 @@
 			shift = (shift + delta + built.period) % built.period;
 	}
 
-	// vanilla startConfigurations give a flat list of throw objects;
-	// layered give one array of throws per beat - flatten to one row of
-	// tokens either way. a real pass carries a <sub> marker, a self does not
-	function localTokens(config) {
-		const out = [];
-		for (const cell of config.local) {
-			if (cell == null) {
-				out.push(null);
-			} else if (Array.isArray(cell)) {
-				for (const th of cell)
-					out.push(th);
-			} else {
-				out.push(cell);
-			}
-		}
-		return out;
+	// local throws are indexed by beat: vanilla gives one throw (or null)
+	// per beat, layered gives an array of throws per beat (0 or 1 per
+	// juggler). normalise to one throw|null per beat so every juggler's
+	// row shares a time axis - the feeder on the even beats, the feedees
+	// a beat later, gaps where a hand rests
+	function beatCells(config) {
+		return config.local.map(cell => Array.isArray(cell) ? (cell[0] || null) : cell);
 	}
 	const isPass = t => t && typeof t.desc == 'string' && t.desc.includes('sub');
+
+	// one aligned grid across all jugglers, padded to the longest row
+	function throwGrid(configs) {
+		const rows = configs.map(j => ({ name: j.name, cells: beatCells(j) }));
+		const cols = Math.max(0, ...rows.map(r => r.cells.length));
+		for (const r of rows)
+			while (r.cells.length < cols) r.cells.push(null);
+		return { rows, cols };
+	}
+	$: grid = built.startConfigurations ? throwGrid(built.startConfigurations) : null;
 
 	const KEYS = [
 		'7','8','9','x','p','back',
@@ -121,8 +122,12 @@
 	.start .j b { font-size:1.5em; color:var(--m-green-deep) }
 	.start .j span { color:var(--m-muted); font-size:0.95em; font-family:var(--m-mono) }
 	.legend { color:var(--m-faint); font-size:0.75em; margin-top:0.3em }
-	.throws { font-family:var(--m-mono); font-size:1.15em; line-height:1.9 }
-	.throws b { color:var(--m-accent) }
+	.throwscroll { overflow-x:auto }
+	.throws { font-family:var(--m-mono); font-size:1.1em; border-collapse:collapse }
+	.throws th { color:var(--m-green-deep); text-align:right; padding-right:0.6em; font-weight:700 }
+	.throws td { width:2.1em; min-width:2.1em; text-align:center; padding:0.15em 0; color:var(--m-ink) }
+	.throws td.pass { color:var(--m-accent); font-weight:700 }
+	.throws .rest { color:#dee2e6 }
 	.shiftrow { display:flex; gap:0.5em; margin-top:0.4em }
 	.shiftrow button, .linkrow a { flex:1; text-align:center; border:1px solid #ced4da;
 		color:var(--m-green-deep); border-radius:var(--m-radius-sm); padding:0.7em 0;
@@ -185,13 +190,22 @@
 			</div>
 
 			<div class=m-card>
-				<h3>Local throws</h3>
+				<h3>Local throws · aligned by beat</h3>
 				<div class=m-body>
-					<div class=throws>
-						{#each built.startConfigurations as j}
-							<div>{j.name}&nbsp;&nbsp;{#each localTokens(j) as t}{#if t}{#if isPass(t)}<b>{t.siteswap}{@html t.desc}</b>{:else}{t.siteswap}{/if}{:else}·{/if} {/each}</div>
-						{/each}
-					</div>
+					{#if grid}
+						<div class=throwscroll>
+							<table class=throws>
+								{#each grid.rows as row}
+									<tr>
+										<th>{row.name}</th>
+										{#each row.cells as t}
+											<td class:pass={isPass(t)}>{#if t}{t.siteswap}{#if isPass(t)}{@html t.desc}{/if}{:else}<span class=rest>·</span>{/if}</td>
+										{/each}
+									</tr>
+								{/each}
+							</table>
+						</div>
+					{/if}
 					<div class=shiftrow>
 						<button on:click={() => doShift(-1)}>◄ shift</button>
 						<button on:click={() => doShift(1)}>shift ►</button>
