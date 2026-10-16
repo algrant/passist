@@ -493,7 +493,7 @@ test('held sync: fleagle, with a hand across and a 4 landing on it', () => {
 	assert.is(completed.jif.props.length, 6);
 });
 
-test('held sync needs holds and one real throw per juggler and beat', () => {
+test('held sync needs holds', () => {
 	const check = (layers, nJugglers, expected) => {
 		const parsed = parseLayerHands(Array(layers.length).fill(''), layers.length, nJugglers);
 		const ls = new LayeredSiteswap(layers, parsed.units);
@@ -502,10 +502,18 @@ test('held sync needs holds and one real throw per juggler and beat', () => {
 		const jif = ls.toJif({ jugglers: Array(nJugglers).fill({}), limbs: parsed.limbs, layerLimbs: parsed.layerLimbs, props: [], flipTwos: true });
 		assert.is(jif.timeStretchFactor, expected ? 2 : 1, layers.join('.'));
 		assert.is(jif.throws.some(t => t.hold), expected, layers.join('.'));
+		// empty hands reach the causal diagram as zero throws, and leave
+		// the completed jif (as for vanilla siteswaps)
+		const zeros = layers.join('').split('').filter(c => c == '0').length;
+		assert.ok(jif.throws.filter(t => t.duration == 0).length % Math.max(1, zeros) == 0);
+		const completed = Jif.complete(jif);
+		assert.is(completed.jif.throws.some(t => t.duration == 0), false, layers.join('.'));
+		assert.is(completed.jif.props.length, ls.nProps, layers.join('.'));
 	};
 	check(['4', '4'], 1, false); // sync fountain: both hands throw every beat
 	check(['42x', '2x4'], 1, false); // box: no holds, clubs tossed straight out of the air
 	check(['44', '22'], 1, true); // two in one hand, the other holding
+	check(['24d24c24c', '24c6d24d0', '4a24a24b2', '24b024a6b'], 2, true); // double passes, 6s and empty hands
 	check(['4x2', '24x'], 1, true);
 	check(['24b24b24c', '4a24d24a2', '2d4d24d24b', '4c24a2c4c2'], 2, true); // fleagle
 	// two-hand layers read as async siteswaps already

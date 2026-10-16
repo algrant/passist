@@ -92,14 +92,15 @@
 
 	// held sync: the throw that has to happen before this club lands -
 	// follow the club through the holds to the throw that next moves it,
-	// then take the catching hand's last real throw before that (a plain
+	// then take the catching hand's last real throw before that; an empty
+	// hand (a 0) points back at the throw that emptied it (a plain
 	// function, like layerLineOrder)
 	function heldTarget(throws, period, index) {
 		const t = throws[index];
 		const wrap = time => ((time % period) + period) % period;
 		const limb = t.to;
 		let time = t.time + t.duration;
-		for (let guard = 0; guard <= throws.length; guard++) {
+		for (let guard = 0; t.duration && guard <= throws.length; guard++) {
 			const next = throws.find(u => u.from == limb && wrap(u.time - time) == 0);
 			if (!next || !next.hold)
 				break;
@@ -108,7 +109,7 @@
 		let best = -1;
 		let bestGap = Infinity;
 		throws.forEach((u, j) => {
-			if (u.hold || u.from != limb)
+			if (u.hold || !u.duration || u.from != limb)
 				return;
 			const gap = wrap(time - u.time);
 			if (gap > 0 && gap < bestGap) {

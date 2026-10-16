@@ -440,9 +440,9 @@ isHold(layer, beat)
  * across 2 is a 1. The jif then plays at that tempo with the holds as
  * the dwell, a 4 flying and flipping like a 3.
  *
- * criteria: single-hand layers without ghosts, at least one hold (the
- * box has none and plays at sync tempo), and per juggler and beat at
- * most one throw of 4 or more (a fountain has two)
+ * criteria: single-hand layers without ghosts and at least one hold
+ * (the box and the fountain have none and play at sync tempo); both
+ * hands may well throw on one beat, a double pass say
  */
 heldSync(limbs, layerLimbs)
 {
@@ -453,26 +453,11 @@ heldSync(limbs, layerLimbs)
 	if (!this.units.every(unit => unit == 1))
 		return false;
 
-	let holds = 0;
-	for (let i = 0; i < this.period; i++) {
-		const busy = new Set(); // jugglers with a real throw this beat
-		for (let k = 0; k < this.nLayers; k++) {
-			const duration = this.duration(k, i);
-			if (!duration)
-				continue;
-			if (this.isHold(k, i)) {
-				holds++;
-				continue;
-			}
-			if (duration < 4)
-				continue; // hand across
-			const juggler = limbs[layerLimbs[k][0]].juggler;
-			if (busy.has(juggler))
-				return false;
-			busy.add(juggler);
-		}
-	}
-	return holds > 0;
+	for (let i = 0; i < this.period; i++)
+		for (let k = 0; k < this.nLayers; k++)
+			if (this.isHold(k, i))
+				return true;
+	return false;
 }
 
 static tokenToString(token, layer, nLayers)
@@ -832,13 +817,20 @@ toJif(options)
 		for (let k = 0; k < this.nLayers; k++) {
 			const token = this.token(k, i);
 			const duration = this.duration(k, i);
-			if (!duration)
+			const from = layerLimbs[k][i % layerLimbs[k].length];
+			if (from === null)
+				continue; // ghost slots never throw or catch
+			if (!duration) {
+				// an empty hand: no throw, but the causal diagram shows it
+				// (Jif.complete drops it before the animation, as for
+				// vanilla siteswaps)
+				jif.throws.push({ time: 2 * i, duration: 0, from, to: from, label: '0', layer: k, targetLayer: k });
 				continue;
+			}
 			const targetLayer = this.targetLayer(k, i);
 			const targetRotation = layerLimbs[targetLayer];
-			const from = layerLimbs[k][i % layerLimbs[k].length];
 			const to = targetRotation[(i + duration / 2) % targetRotation.length];
-			if (from === null || to === null)
+			if (to === null)
 				continue; // ghost slots never throw or catch
 			const t = {
 				time: 2 * i,
