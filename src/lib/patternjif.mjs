@@ -122,6 +122,7 @@ function buildPattern(siteswapInputs, nJugglers, handsInputs, options = {})
 			valid: true,
 			isLayered: true,
 			handsValid: parsed.valid,
+			heldSync: layered.heldSync(parsed.limbs, parsed.layerLimbs),
 			jif,
 			displayString: syncNotation || ghostDottedString(layered, parsed.layerLimbs),
 			nProps: layered.nProps,

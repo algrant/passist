@@ -25,6 +25,7 @@
 	let siteswap, strippedInput, originalSiteswap;
 	let layered;
 	let isLayered = false;
+	let heldSync = false; // sync with the 2s held: played at a layer beat per solo beat
 	let displayString = '';
 	let siteswapValid = false;
 	let handsValid = false;
@@ -256,6 +257,7 @@ $:	{
 			layered = null;
 			layerHandsParsed = null;
 			shiftStep = 1;
+			heldSync = false;
 
 			if (nJugglers > 0) {
 				const jugglers = buildJugglers(nJugglers, sideBySide);
@@ -322,6 +324,7 @@ $:	{
 			const strippedLayers = siteswapInputs.map(s => String(s).replace(/\./g, '0').replace(/[^0-9a-zA-Z]/g, '').toLowerCase());
 			siteswap = null;
 			layered = null;
+			heldSync = false;
 
 			siteswapName = undefined;
 			startProperties = null;
@@ -345,6 +348,7 @@ $:	{
 					handsValid = false;
 
 				siteswapValid = layered.isValid();
+				heldSync = siteswapValid && handsValid && layered.heldSync(limbs, parsedHands.layerLimbs);
 				// plain solo sync patterns read best in standard (6x,4)* notation
 				const syncNotation = nJugglers == 1 && siteswapValid ? layersToSyncNotation(layered) : null;
 				displayString = syncNotation || ghostDottedString(layered, parsedHands.layerLimbs);
@@ -615,7 +619,8 @@ $:	{
 			<CausalDiagramWidget
 				{jif}
 				{startConfigurations}
-				layered={isLayered}
+				layered={isLayered && !heldSync}
+				held={heldSync}
 				steps={isLayered ? jif.throws.length * 2 : nJugglers * period * 2}
 			/>
 		</div>

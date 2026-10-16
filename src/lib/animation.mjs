@@ -816,7 +816,7 @@ updateScene(jif, options)
 		this.scene.add(mesh);
 	}
 	for (const t of jif.throws)
-		if (t.duration > 0 && t.prop !== undefined)
+		if (t.duration > 0 && !t.hold && t.prop !== undefined)
 			this.props[t.prop].throws.push(t);
 
 	this.hands = [];
@@ -893,9 +893,15 @@ updateScene(jif, options)
 	const propThrows = Array.from(Array(jif.props.length), () => new Array());
 
 	// calculate prop movements
+	// (a hold keeps the prop in the hand: no flight, the carry from the
+	// catch to the next real throw bridges it)
 	for (const t of jif.throws) {
-		if (t.duration > 0) {
-			const soloHeight = t.duration / timeStretchFactor;
+		if (t.duration > 0 && !t.hold) {
+			// how high the throw feels to the thrower, in solo beats: a jif
+			// may say so (held sync writes the async equivalent height, a 4
+			// held through the next beat being a 3), else the flight time
+			// in solo beats
+			const soloHeight = 'soloHeight' in t ? t.soloHeight : t.duration / timeStretchFactor;
 			if (!('dwell' in t))
 				t.dwell = (soloHeight > 2 ? 1 : (soloHeight < 1 ? 0 : 0.5)) * timeStretchFactor;
 			if (!('spins' in t))
@@ -1044,7 +1050,7 @@ updateScene(jif, options)
 				fromPoint: last.throwPos,
 				toPoint: curve.catchPos,
 				start: start,
-				duration: end - start + (end > start ? 0 : periodSeconds),
+				duration: end - start + (end >= start - 1e-10 ? 0 : periodSeconds), // a catch right on the throw: no way back
 			}));
 			pc.push(curve);
 			last = curve;

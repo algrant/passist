@@ -423,6 +423,58 @@ targetLayer(layer, beat)
 	return target === null ? layer : target;
 }
 
+/**
+ * a 2 staying in its own layer: the hand keeps the prop for the beat
+ */
+isHold(layer, beat)
+{
+	return this.duration(layer, beat) == 2 && this.targetLayer(layer, beat) == layer;
+}
+
+/**
+ * held sync: classic sync (one hand per layer) with the holds written
+ * out - three count as <(4x,2)(2,4x)(4p,2)|...>, say. Such a pattern is
+ * an async siteswap in disguise at a layer beat per solo beat: a club
+ * thrown as a 4 lands two beats later and rests through the hold, so it
+ * is a 3 (async height = (duration + hold) / 2), a 6 is a 4, and a hand
+ * across 2 is a 1. The jif then plays at that tempo with the holds as
+ * the dwell, a 4 flying and flipping like a 3.
+ *
+ * criteria: single-hand layers without ghosts, at least one hold (the
+ * box has none and plays at sync tempo), and per juggler and beat at
+ * most one throw of 4 or more (a fountain has two)
+ */
+heldSync(limbs, layerLimbs)
+{
+	if (!this.isValid() || !limbs || !layerLimbs || layerLimbs.length != this.nLayers)
+		return false;
+	if (!layerLimbs.every(rotation => rotation && rotation.length == 1 && rotation[0] !== null))
+		return false;
+	if (!this.units.every(unit => unit == 1))
+		return false;
+
+	let holds = 0;
+	for (let i = 0; i < this.period; i++) {
+		const busy = new Set(); // jugglers with a real throw this beat
+		for (let k = 0; k < this.nLayers; k++) {
+			const duration = this.duration(k, i);
+			if (!duration)
+				continue;
+			if (this.isHold(k, i)) {
+				holds++;
+				continue;
+			}
+			if (duration < 4)
+				continue; // hand across
+			const juggler = limbs[layerLimbs[k][0]].juggler;
+			if (busy.has(juggler))
+				return false;
+			busy.add(juggler);
+		}
+	}
+	return holds > 0;
+}
+
 static tokenToString(token, layer, nLayers)
 {
 	let marker = '';
@@ -749,6 +801,11 @@ toJif(options)
 			: this.units.reduce(gcd2),
 	};
 
+	// held sync plays a layer beat per solo beat (see heldSync)
+	const held = this.heldSync(limbs, layerLimbs);
+	if (held)
+		jif.timeStretchFactor = 2;
+
 	const expectedUnit = rotation => {
 		// ghost slots put the layer on the shared grid: heights count grid beats
 		if (rotation.includes(null))
@@ -792,7 +849,27 @@ toJif(options)
 				layer: k,
 				targetLayer,
 			};
-			if (
+			if (held) {
+				// the animation reads the async equivalent height
+				// (flight plus the hold after the catch, in layer beats)
+				const landsOnHold = this.isHold(targetLayer, i + duration / 2);
+				if (this.isHold(k, i)) {
+					t.hold = true; // the hand keeps the prop: no flight
+				} else if (duration == 2) {
+					t.soloHeight = 1; // hand across: a quick half beat zip
+					t.spins = 0;
+					t.dwell = 1;
+				} else {
+					// a 4 is a single, a 6 a double; the hold after the
+					// catch is the dwell - a club the catching hand throws
+					// straight on comes down half a beat early instead
+					// (zero dwell would put the catch on the hand's own
+					// throw, a quarter beat looked snatchy)
+					t.soloHeight = duration / 2 + 1;
+					t.spins = duration / 2 - 1;
+					t.dwell = landsOnHold ? 0 : 1;
+				}
+			} else if (
 				options.flipTwos
 				&& (limbs[t.from].juggler == limbs[t.to].juggler) // throw is a self
 				&& token.height == 2

@@ -426,4 +426,92 @@ test('ghost layers read shared grid heights, unambiguous landings need no marker
 	assert.is(feed.toString().split('.')[1].includes('a'), true);
 });
 
+
+test('held sync: (4x,2)* plays at solo tempo with the 2s held', () => {
+	const ls = new LayeredSiteswap(syncNotationToLayers('(4x,2)*'));
+	const { limbs, layerLimbs } = parseLayerHands(['', ''], 2, 1);
+	assert.is(ls.heldSync(limbs, layerLimbs), true);
+	const jif = ls.toJif({ jugglers: [{}], limbs, layerLimbs, props: [], flipTwos: true });
+	assert.is(jif.timeStretchFactor, 2);
+	const fours = jif.throws.filter(t => t.duration == 4);
+	const twos = jif.throws.filter(t => t.duration == 2);
+	assert.ok(fours.length > 0);
+	assert.is(twos.length, fours.length);
+	for (const t of fours) {
+		assert.is(t.soloHeight, 3); // the 3 it is
+		assert.is(t.spins, 1); // a single
+		assert.is(t.dwell, 0); // the hold is the dwell
+		assert.is(t.hold, undefined);
+	}
+	for (const t of twos) {
+		assert.is(t.hold, true);
+		assert.is(t.spins, undefined); // not flipped
+		assert.is(t.from, t.to);
+	}
+	const completed = Jif.complete(jif);
+	assert.equal(completed.warnings, []);
+	assert.is(completed.jif.props.length, 3);
+});
+
+test('held sync: a 6 landing on a hold is a double', () => {
+	const ls = new LayeredSiteswap(['26', '62']);
+	const { limbs, layerLimbs } = parseLayerHands(['', ''], 2, 1);
+	assert.is(ls.nProps, 4);
+	assert.is(ls.heldSync(limbs, layerLimbs), true);
+	const jif = ls.toJif({ jugglers: [{}], limbs, layerLimbs, props: [] });
+	for (const t of jif.throws.filter(t => t.duration == 6)) {
+		assert.is(t.soloHeight, 4);
+		assert.is(t.spins, 2);
+		assert.is(t.dwell, 0);
+	}
+});
+
+test('held sync: fleagle, with a hand across and a 4 landing on it', () => {
+	// <(4x,2)(2,4x)(4p,2)|(4x,2x)(2,4x)(4px,2)>* written out over its
+	// twelve beats, one layer per hand: a Ar, b Al, c Br, d Bl
+	const layers = ['24b24b24c', '4a24d24a2', '2d4d24d24b', '4c24a2c4c2'];
+	const parsed = parseLayerHands(['', '', '', ''], 4, 2);
+	assert.is(parsed.valid, true);
+	const ls = new LayeredSiteswap(layers, parsed.units);
+	assert.is(ls.isValid(), true);
+	assert.is(ls.nProps, 6);
+	assert.is(ls.heldSync(parsed.limbs, parsed.layerLimbs), true);
+
+	const jif = ls.toJif({ jugglers: [{}, {}], limbs: parsed.limbs, layerLimbs: parsed.layerLimbs, props: [], flipTwos: true });
+	assert.is(jif.timeStretchFactor, 2);
+	const [ar, al, br, bl] = [0, 1, 2, 3];
+	const at = (time, from) => jif.throws.find(t => t.time == time && t.from == from);
+	assert.is(at(0, ar).hold, true); // A right holds
+	assert.equal([at(0, al).spins, at(0, al).dwell], [1, 0]); // 4x landing on a hold
+	assert.equal([at(0, br).soloHeight, at(0, br).spins, at(0, br).dwell, at(0, br).hold], [1, 0, 1, undefined]); // hand across
+	assert.equal([at(2, br).soloHeight, at(2, br).spins, at(2, br).dwell], [3, 1, 1]); // 4 landing on B left's hand across at beat 6: caught half a beat early
+	assert.equal([at(4, al).soloHeight, at(4, al).spins, at(4, al).dwell], [3, 1, 1]); // the pass lands on B left's 4x at beat 8: same
+	assert.is(jif.throws.filter(t => t.hold).length, jif.throws.filter(t => t.duration == 2 && t.from == t.to).length);
+
+	const completed = Jif.complete(jif);
+	assert.equal(completed.warnings, []);
+	assert.is(completed.jif.props.length, 6);
+});
+
+test('held sync needs holds and one real throw per juggler and beat', () => {
+	const check = (layers, nJugglers, expected) => {
+		const parsed = parseLayerHands(Array(layers.length).fill(''), layers.length, nJugglers);
+		const ls = new LayeredSiteswap(layers, parsed.units);
+		assert.is(ls.isValid(), true, layers.join('.'));
+		assert.is(ls.heldSync(parsed.limbs, parsed.layerLimbs), expected, layers.join('.'));
+		const jif = ls.toJif({ jugglers: Array(nJugglers).fill({}), limbs: parsed.limbs, layerLimbs: parsed.layerLimbs, props: [], flipTwos: true });
+		assert.is(jif.timeStretchFactor, expected ? 2 : 1, layers.join('.'));
+		assert.is(jif.throws.some(t => t.hold), expected, layers.join('.'));
+	};
+	check(['4', '4'], 1, false); // sync fountain: both hands throw every beat
+	check(['42x', '2x4'], 1, false); // box: no holds, clubs tossed straight out of the air
+	check(['44', '22'], 1, true); // two in one hand, the other holding
+	check(['4x2', '24x'], 1, true);
+	check(['24b24b24c', '4a24d24a2', '2d4d24d24b', '4c24a2c4c2'], 2, true); // fleagle
+	// two-hand layers read as async siteswaps already
+	const parsed = parseLayerHands(['Ar Al', 'Br Bl'], 2, 2);
+	const ls = new LayeredSiteswap(['3p3', '3p3'], parsed.units);
+	assert.is(ls.heldSync(parsed.limbs, parsed.layerLimbs), false);
+});
+
 test.run();

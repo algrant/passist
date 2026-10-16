@@ -7,6 +7,7 @@
 	export let jif;
 	export let startConfigurations;
 	export let layered = false; // simultaneous throws: one line per layer instead of one per juggler
+	export let held = false; // held sync: one line per juggler, holds hidden (see LayeredSiteswap.heldSync)
 	export let steps = jif.repetition.period;
 
 	// stroke per juggler, left hands get a tinted fill of the same colour
@@ -89,6 +90,35 @@
 		return [...feedeeLayers.slice(0, half), ...feederLayers, ...feedeeLayers.slice(half)];
 	}
 
+	// held sync: the throw that has to happen before this club lands -
+	// follow the club through the holds to the throw that next moves it,
+	// then take the catching hand's last real throw before that (a plain
+	// function, like layerLineOrder)
+	function heldTarget(throws, period, index) {
+		const t = throws[index];
+		const wrap = time => ((time % period) + period) % period;
+		const limb = t.to;
+		let time = t.time + t.duration;
+		for (let guard = 0; guard <= throws.length; guard++) {
+			const next = throws.find(u => u.from == limb && wrap(u.time - time) == 0);
+			if (!next || !next.hold)
+				break;
+			time += next.duration;
+		}
+		let best = -1;
+		let bestGap = Infinity;
+		throws.forEach((u, j) => {
+			if (u.hold || u.from != limb)
+				return;
+			const gap = wrap(time - u.time);
+			if (gap > 0 && gap < bestGap) {
+				bestGap = gap;
+				best = j;
+			}
+		});
+		return best < 0 ? null : { index: best, step: time - bestGap - t.time };
+	}
+
 	function x(time) { return xoff + time * dx;}
 	function y(line) { return yoff + line * dy;}
 	function xy(time, shorten, towardsX, towardsY, line) {
@@ -109,6 +139,7 @@ $: {
 		dx = layered ? 35 : 70 / jif.timeStretchFactor;
 
 		const throws = jif.throws ? jif.throws : [];
+		const period = jif.repetition.period;
 
 		let lineOfLayer = [];
 		if (layered) {
@@ -128,18 +159,49 @@ $: {
 			return nThrows ? jif.repetition.period / nThrows : 2 * jif.timeStretchFactor;
 		});
 
+		// held sync: a juggler's hands share a row; when both make a real
+		// throw on one beat the shorter one sits halfway down to the next row
+		const stack = [];
+		let stackDepth = 0;
+		if (held) {
+			const byBeat = {};
+			throws.forEach((t, j) => {
+				if (t.hold)
+					return;
+				const key = jif.limbs[t.from].juggler + '@' + t.time;
+				(byBeat[key] = byBeat[key] || []).push(j);
+			});
+			for (const group of Object.values(byBeat)) {
+				group.sort((a, b) => throws[b].duration - throws[a].duration || a - b);
+				group.forEach((j, n) => stack[j] = n * 0.5);
+				stackDepth = Math.max(stackDepth, (group.length - 1) * 0.5);
+			}
+		}
+
 		width = steps * dx + 50;
-		height = (nLines - (nLines > 1 ? 1 : 1.4)) * dy + 2 * yoff;
+		height = (nLines + stackDepth - (nLines > 1 ? 1 : 1.4)) * dy + 2 * yoff;
 
 		nodes = [];
 		for (let i = 0; i < steps; i++) {
-			const th = throws[i % throws.length];
-			const time = th.time + Math.floor(i / throws.length) * jif.repetition.period;
+			const index = i % throws.length;
+			const th = throws[index];
+			if (held && th.hold)
+				continue;
+			const time = th.time + Math.floor(i / throws.length) * period;
 			const fromLimb = jif.limbs[th.from];
 			const isLeft = fromLimb.type && fromLimb.type.match(/left/);
 
-			const fromLine = layered ? lineOfLayer[th.layer || 0] : jif.limbs[th.from].juggler;
-			const toLine = layered ? lineOfLayer[th.targetLayer !== undefined ? th.targetLayer : th.layer || 0] : jif.limbs[th.to].juggler;
+			let fromLine, toLine, step;
+			if (held) {
+				const target = heldTarget(throws, period, index);
+				fromLine = fromLimb.juggler + (stack[index] || 0);
+				toLine = target ? jif.limbs[throws[target.index].from].juggler + (stack[target.index] || 0) : fromLine;
+				step = target ? target.step : null;
+			} else {
+				fromLine = layered ? lineOfLayer[th.layer || 0] : jif.limbs[th.from].juggler;
+				toLine = layered ? lineOfLayer[th.targetLayer !== undefined ? th.targetLayer : th.layer || 0] : jif.limbs[th.to].juggler;
+				step = th.duration - (layered ? limbGap[th.to] : 2 * jif.timeStretchFactor); // for ladder diagram: don't subtract 2 * nJugglers
+			}
 
 			const color = jugglerColors[fromLimb.juggler % jugglerColors.length];
 			nodes.push({
@@ -149,9 +211,11 @@ $: {
 				class: isLeft ? 'left' : 'right',
 				style: layered ? `stroke:${color}; fill:${isLeft ? color : 'white'}; fill-opacity:${isLeft ? 0.25 : 1}` : '',
 				label: th.label,
-				arrow: arrow(time, th.duration - (layered ? limbGap[th.to] : 2 * jif.timeStretchFactor), fromLine, toLine), // for ladder diagram: don't subtract 2 * nJugglers
+				arrow: step === null ? undefined : arrow(time, step, fromLine, toLine),
 			});
 		}
+		if (held && nodes.length)
+			width = Math.max(...nodes.map(n => n.x)) + r + 40;
 		nodes = nodes; // update svelte state
 	}
 </script>
