@@ -109,7 +109,7 @@
 		let best = -1;
 		let bestGap = Infinity;
 		throws.forEach((u, j) => {
-			if (u.hold || !u.duration || u.from != limb)
+			if (u.hold || u.from != limb) // an empty hand is an event too: a catch right after a 0 points at the 0
 				return;
 			const gap = wrap(time - u.time);
 			if (gap > 0 && gap < bestGap) {
